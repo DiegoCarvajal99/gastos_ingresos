@@ -1,0 +1,163 @@
+/**
+ * Cálculo de compras a cuotas con tarjeta de crédito "como lo hace el banco":
+ *
+ * - Tasa mensual vencida a partir de la EA, redondeada a 2 decimales (como sale
+ *   en el extracto): i = (1 + EA)^(1/12) - 1  → ej. 28,32% EA = 2,10% MV.
+ * - Abono a capital fijo: capital = monto / cuotas.
+ * - Interés sobre el saldo y por días: interés = saldo × i × días / 30.
+ *   La primera cuota solo cobra los días que pasaron entre la fecha de compra y
+ *   la primera fecha de corte. Las siguientes cuotas cobran el mes comercial
+ *   completo (30 días).
+ *
+ * Ejemplo (verificado contra extracto): compra 08-nov-2026, $3.500.000, 18 cuotas,
+ * 28,32% EA, corte día 19 → 11 días → interés $26.950, capital $194.444,
+ * saldo restante $3.305.555.
+ *
+ * Este archivo no depende de Node, se puede usar en el cliente y en el servidor.
+ */
+
+export interface BankScheduleRow {
+  numero: number;
+  fechaCorte: string; // YYYY-MM-DD
+  dias: number;
+  interes: number;
+  capital: number;
+  comisionAvance?: number;
+  cuota: number;
+  saldo: number; // saldo de capital después de pagar esta cuota
+}
+
+export interface BankSchedule {
+  tasaMensualPct: number;
+  plan: BankScheduleRow[];
+  totalIntereses: number;
+  totalComisionAvance: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Tasa mensual vencida (%) desde la EA (%), redondeada a 2 decimales. */
+export function monthlyRatePctFromEA(eaPct: number): number {
+  if (!eaPct || eaPct <= 0) return 0;
+  const i = Math.pow(1 + eaPct / 100, 1 / 12) - 1;
+  return Math.round(i * 10000) / 100;
+}
+
+function parseISO(date: string): number {
+  const [y, m, d] = date.split("-").map(Number);
+  return Date.UTC(y, (m || 1) - 1, d || 1);
+}
+
+function toISO(ms: number): string {
+  const dt = new Date(ms);
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(dt.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/** Fecha de corte de un mes dado (si el mes no tiene ese día, usa el último). */
+function corteOfMonth(year: number, monthIndex: number, diaCorte: number): number {
+  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  return Date.UTC(year, monthIndex, Math.min(diaCorte, lastDay));
+}
+
+/** Primera fecha de corte estrictamente posterior a la fecha de compra. */
+export function firstCorteAfter(fechaCompra: string, diaCorte: number): string {
+  const compra = parseISO(fechaCompra);
+  const dt = new Date(compra);
+  let corte = corteOfMonth(dt.getUTCFullYear(), dt.getUTCMonth(), diaCorte);
+  if (corte <= compra) {
+    corte = corteOfMonth(dt.getUTCFullYear(), dt.getUTCMonth() + 1, diaCorte);
+  }
+  return toISO(corte);
+}
+
+/**
+ * Genera el plan de pagos completo de la compra.
+ * Si no se conoce el día de corte, la primera cuota cobra 30 días.
+ */
+export function buildBankSchedule(
+  montoTotal: number,
+  cuotas: number,
+  tasaEfectivaAnualPct: number,
+  fechaCompra: string,
+  diaCorte?: number | null,
+  costoAvance?: number | null,
+): BankSchedule {
+  const tasaMensualPct = monthlyRatePctFromEA(tasaEfectivaAnualPct);
+  const comision = Math.max(0, Number(costoAvance || 0));
+  if (!montoTotal || montoTotal <= 0 || !cuotas || cuotas <= 0) {
+    return { tasaMensualPct, plan: [], totalIntereses: 0, totalComisionAvance: 0 };
+  }
+
+  const i = tasaMensualPct / 100;
+  const capitalExacto = montoTotal / cuotas;
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(fechaCompra);
+
+  let primerCorteMs: number;
+  let diasPrimera = 30;
+  if (validDate && diaCorte && diaCorte >= 1) {
+    primerCorteMs = parseISO(firstCorteAfter(fechaCompra, diaCorte));
+    diasPrimera = Math.round((primerCorteMs - parseISO(fechaCompra)) / DAY_MS);
+  } else {
+    primerCorteMs = (validDate ? parseISO(fechaCompra) : Date.now()) + 30 * DAY_MS;
+  }
+  const primerCorte = new Date(primerCorteMs);
+  const diaCorteEfectivo = diaCorte && diaCorte >= 1 ? diaCorte : primerCorte.getUTCDate();
+
+  const plan: BankScheduleRow[] = [];
+  let totalIntereses = 0;
+  let saldoPrevExacto = montoTotal;
+  let capitalAcumulado = 0;
+
+  for (let k = 1; k <= cuotas; k++) {
+    const corteMs =
+      k === 1
+        ? primerCorteMs
+        : corteOfMonth(
+            primerCorte.getUTCFullYear(),
+            primerCorte.getUTCMonth() + (k - 1),
+            diaCorteEfectivo,
+          );
+    const dias = k === 1 ? diasPrimera : 30;
+    const interes = Math.round(saldoPrevExacto * i * (dias / 30));
+
+    const saldoExacto = k === cuotas ? 0 : montoTotal - capitalExacto * k;
+    const saldo = k === cuotas ? 0 : Math.floor(saldoExacto + 1e-6);
+    // La última cuota ajusta los pesos que quedaron por redondeo.
+    const capital =
+      k === cuotas ? montoTotal - capitalAcumulado : Math.floor(capitalExacto + 1e-6);
+    capitalAcumulado += capital;
+
+    // En la primera cuota (k === 1) se cobra la comisión del avance si aplica
+    const comisionCuota = k === 1 ? comision : 0;
+    const cuotaTotal = capital + interes + comisionCuota;
+
+    plan.push({
+      numero: k,
+      fechaCorte: toISO(corteMs),
+      dias,
+      interes,
+      capital,
+      comisionAvance: comisionCuota > 0 ? comisionCuota : undefined,
+      cuota: cuotaTotal,
+      saldo,
+    });
+
+    totalIntereses += interes;
+    saldoPrevExacto = saldoExacto;
+  }
+
+  return { tasaMensualPct, plan, totalIntereses, totalComisionAvance: comision };
+}
+
+/** Convierte "28,32" o "28.32" a número. */
+export function parseDecimalInput(raw: string): number {
+  return parseFloat(raw.replace(",", "."));
+}
+
+/** Formatea un porcentaje con coma decimal: 28.32 → "28,32". */
+export function formatPct(value: number): string {
+  return value.toLocaleString("es-CO", { maximumFractionDigits: 4 });
+}

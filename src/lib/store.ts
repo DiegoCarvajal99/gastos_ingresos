@@ -1,0 +1,2319 @@
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { firebaseConfigured, getDb } from "@/lib/firebase";
+import {
+  buildBankSchedule,
+  firstCorteAfter,
+  type BankScheduleRow,
+} from "@/lib/interest";
+
+// ==========================================
+// ESQUEMAS Y TIPOS SEGÚN EL PLAN DEL PDF
+// ==========================================
+
+// Constantes tributarias Colombia 2026 (Resolución DIAN 000238)
+export const UVT_2026 = 52374;
+export const TOPE_BAJO_MONTO_UVT = 65;
+export const TOPE_BAJO_MONTO_4X1000_2026 = TOPE_BAJO_MONTO_UVT * UVT_2026; // $3.404.310
+
+export const accountSchema = z.object({
+  nombre: z.string().min(1, "El nombre es obligatorio").max(80),
+  tipo: z.enum(["banco", "billetera", "efectivo"]),
+  saldoInicial: z.number().int().min(0, "El saldo inicial no puede ser negativo"),
+  fechaInicial: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (YYYY-MM-DD)"),
+  esBajoMonto: z.boolean().optional().default(false),
+  tope4x1000Mensual: z.number().int().positive().nullable().optional(),
+  salidasPreviasMes4x1000: z.number().int().min(0).optional().default(0),
+  mesSalidasPrevias4x1000: z.string().nullable().optional(),
+});
+
+export type AccountInput = z.infer<typeof accountSchema>;
+export interface Account extends AccountInput {
+  id: string;
+  createdAt: string;
+}
+
+export const cardSchema = z.object({
+  nombre: z.string().min(1, "El nombre de la tarjeta es obligatorio").max(80),
+  cupo: z.number().int().positive("El cupo debe ser mayor a 0"),
+  deudaInicial: z
+    .number()
+    .int()
+    .min(0, "La deuda actual no puede ser negativa")
+    .default(0),
+  pagoMinimoMes: z
+    .number()
+    .int()
+    .min(0, "El pago mínimo no puede ser negativo")
+    .nullable()
+    .optional(),
+  diaCorte: z.number().int().min(1).max(31),
+  diaPago: z.number().int().min(1).max(31),
+  costoAvance: z
+    .number()
+    .int()
+    .min(0, "El costo por avance no puede ser negativo")
+    .nullable()
+    .optional(),
+  ultimos4Digitos: z.string().max(4).nullable().optional(),
+});
+
+export type CardInput = z.infer<typeof cardSchema>;
+export interface Card extends CardInput {
+  id: string;
+  createdAt: string;
+}
+
+export const pocketSchema = z.object({
+  nombre: z.string().min(1, "El nombre del bolsillo es obligatorio").max(80),
+  cuentaId: z.string().min(1, "El bolsillo debe estar asociado sí o sí a una cuenta bancaria"),
+  tipo: z.enum(["ahorro", "negocio"]),
+  meta: z.number().int().positive().nullable().optional(),
+  saldoInicial: z.number().int().min(0, "El saldo inicial no puede ser negativo"),
+});
+
+export type PocketInput = z.infer<typeof pocketSchema>;
+export interface Pocket extends PocketInput {
+  id: string;
+  createdAt: string;
+}
+
+export const customCategorySchema = z.object({
+  nombre: z.string().min(1, "El nombre de la categoría es obligatorio").max(60),
+  grupo: z
+    .enum([
+      "Mercado",
+      "Restaurante",
+      "Transporte",
+      "Hogar y Compras",
+      "Simona / Mascota",
+      "Servicios",
+      "Vivienda",
+      "Ingreso",
+      "Negocio",
+      "Otro",
+    ])
+    .default("Mercado"),
+  descripcion: z.string().max(120).optional(),
+});
+
+export type CustomCategoryInput = z.infer<typeof customCategorySchema>;
+export interface CustomCategory extends CustomCategoryInput {
+  id: string;
+  slug: string;
+  createdAt: string;
+}
+
+export const transactionSchema = z
+  .object({
+    tipo: z.enum(["ingreso", "gasto", "transferencia", "retiro"]),
+    monto: z.number().int().positive("El monto debe ser un entero positivo en pesos"),
+    fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (YYYY-MM-DD)"),
+    cuentaId: z.string().nullable().optional(),
+    cuentaDestinoId: z.string().nullable().optional(),
+    tarjetaId: z.string().nullable().optional(),
+    bolsilloId: z.string().nullable().optional(),
+    categoria: z.string().min(1, "La categoría es obligatoria"),
+    nota: z.string().max(300).nullable().optional(),
+    textoOriginal: z.string().max(1000).nullable().optional(),
+    yaIncluidoEnDeudaInicial: z.boolean().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.tipo === "ingreso" && !data.cuentaId && !data.bolsilloId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Un ingreso requiere una cuenta o bolsillo de destino",
+        path: ["cuentaId"],
+      });
+    }
+    if (data.tipo === "gasto" && !data.cuentaId && !data.tarjetaId && !data.bolsilloId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Un gasto requiere una cuenta, tarjeta o bolsillo de origen",
+        path: ["cuentaId"],
+      });
+    }
+    if (data.tipo === "transferencia") {
+      if (!data.cuentaId || !data.cuentaDestinoId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Una transferencia requiere cuenta de origen y cuenta de destino",
+          path: ["cuentaDestinoId"],
+        });
+      } else if (data.cuentaId === data.cuentaDestinoId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "La cuenta de origen y destino no pueden ser la misma",
+          path: ["cuentaDestinoId"],
+        });
+      }
+    }
+    if (data.tipo === "retiro" && !data.cuentaId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Un retiro requiere la cuenta de donde sale el dinero",
+        path: ["cuentaId"],
+      });
+    }
+  });
+
+export type TransactionInput = z.infer<typeof transactionSchema>;
+export interface Transaction extends TransactionInput {
+  id: string;
+  createdAt: string;
+}
+
+// ==========================================
+// FASE 3: COMPRAS A CUOTAS Y SUSCRIPCIONES
+// ==========================================
+
+export const installmentPurchaseSchema = z
+  .object({
+    descripcion: z.string().min(1, "La descripción es obligatoria").max(120),
+    tarjetaId: z.string().min(1, "Selecciona la tarjeta de la compra"),
+    montoTotal: z
+      .number()
+      .int()
+      .positive("El monto total debe ser mayor a 0"),
+    cuotas: z.number().int().min(1, "Mínimo 1 cuota").max(120),
+    cuotasPagadas: z.number().int().min(0, "No puede ser negativo").default(0),
+    tasaEfectivaAnual: z
+      .number()
+      .min(0, "La tasa EA no puede ser negativa")
+      .max(200),
+    fechaCompra: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (YYYY-MM-DD)"),
+    esAvance: z.boolean().optional().default(false),
+    costoAvance: z.number().int().min(0).nullable().optional(),
+    cuotaManual: z.number().int().positive().nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.cuotasPagadas > data.cuotas) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Las cuotas pagadas no pueden superar el total de cuotas",
+        path: ["cuotasPagadas"],
+      });
+    }
+  });
+
+export type InstallmentPurchaseInput = z.infer<
+  typeof installmentPurchaseSchema
+>;
+export interface InstallmentPurchase extends InstallmentPurchaseInput {
+  id: string;
+  createdAt: string;
+}
+
+export const subscriptionSchema = z.object({
+  nombre: z.string().min(1, "El nombre es obligatorio").max(80),
+  valor: z.number().int().min(0, "El valor no puede ser negativo").default(0),
+  esVariable: z.boolean().optional().default(false),
+  periodicidad: z.enum(["mensual", "anual"]).default("mensual"),
+  diaCobro: z.number().int().min(1).max(31),
+  tarjetaId: z.string().nullable().optional(),
+  cuentaId: z.string().nullable().optional(),
+  bolsilloId: z.string().nullable().optional(),
+  categoria: z.string().optional().default("servicios"),
+  tipoGasto: z
+    .enum([
+      "arriendo",
+      "servicios",
+      "telefonia",
+      "internet",
+      "suscripcion",
+      "educacion",
+      "salud",
+      "transporte",
+      "otro",
+    ])
+    .optional()
+    .default("servicios"),
+  descripcion: z.string().optional().default(""),
+  activa: z.boolean().default(true),
+  ultimoMesPagado: z.string().nullable().optional(),
+  ultimoPagoFecha: z.string().nullable().optional(),
+  ultimoPagoMonto: z.number().nullable().optional(),
+  ultimoPagoTxId: z.string().nullable().optional(),
+});
+
+export type SubscriptionInput = z.infer<typeof subscriptionSchema>;
+export interface Subscription extends SubscriptionInput {
+  id: string;
+  createdAt: string;
+}
+
+/**
+ * Cálculo de cuotas e intereses según el PDF (pág. 3 y 4):
+ * - Tasa mensual a partir de la efectiva anual (EA en porcentaje, ej. 28 para 28%):
+ *   i = (1 + EA)^{1/12} - 1
+ * - Cuota fija con interés (amortización francesa):
+ *   C = (P * i) / (1 - (1 + i)^{-n})
+ * - Si EA = 0 o n = 1 (sin interés):
+ *   C = P / n
+ */
+export function calculateFrenchInstallment(
+  montoTotal: number,
+  cuotas: number,
+  tasaEfectivaAnualPct: number,
+): { tasaMensualPct: number; cuotaCalculada: number } {
+  if (cuotas <= 0 || montoTotal <= 0) {
+    return { tasaMensualPct: 0, cuotaCalculada: 0 };
+  }
+  if (tasaEfectivaAnualPct <= 0) {
+    return {
+      tasaMensualPct: 0,
+      cuotaCalculada: Math.round(montoTotal / cuotas),
+    };
+  }
+  const eaDecimal = tasaEfectivaAnualPct / 100;
+  const i = Math.pow(1 + eaDecimal, 1 / 12) - 1;
+  const cuota = (montoTotal * i) / (1 - Math.pow(1 + i, -cuotas));
+  return {
+    tasaMensualPct: Number((i * 100).toFixed(2)),
+    cuotaCalculada: Math.round(cuota),
+  };
+}
+
+export interface ComputedInstallmentPurchase extends InstallmentPurchase {
+  tarjetaNombre: string;
+  tasaMensualPct: number;
+  cuotaCalculada: number;
+  cuotaMensualEfectiva: number;
+  cuotasRestantes: number;
+  saldoCapitalEstimado: number;
+  activa: boolean;
+  cuotaActualNumero: number;
+  capitalCuotaActual: number;
+  interesCuotaActual: number;
+  diasCuotaActual: number;
+  fechaCorteCuotaActual: string | null;
+  comisionAvanceCuotaActual: number;
+  totalInteresesEstimado: number;
+  plan: BankScheduleRow[];
+}
+
+export interface ComputedSubscription extends Subscription {
+  medioPagoNombre: string;
+  costoMensualEquivalente: number;
+  estaPagadaEsteMes?: boolean;
+  estadoFactura?: "pagada" | "pendiente" | "vencida";
+  diasParaVencer?: number;
+  mostrarEnInicio?: boolean;
+  mesObjetivoInicio?: string | null;
+  diasParaVencerInicio?: number | null;
+  estadoInicio?: "vencida" | "vence_hoy" | "proxima" | "confirmar_cobro" | null;
+}
+
+export interface CardMonthlyPaymentSummary {
+  tarjetaId: string;
+  tarjetaNombre: string;
+  diaCorte: number;
+  diaPago: number;
+  cupo: number;
+  deudaInicial: number;
+  pagoMinimoMes: number | null;
+  totalCuotasMes: number;
+  totalSuscripcionesMes: number;
+  totalCalculadoMes: number;
+  totalPagarMes: number;
+  comprasActivasCount: number;
+  suscripcionesActivasCount: number;
+  compras: ComputedInstallmentPurchase[];
+  suscripciones: ComputedSubscription[];
+}
+
+export interface InstallmentsMonthlySummary {
+  totalGeneralTarjetasMes: number;
+  totalSuscripcionesCuentasMes: number;
+  tarjetas: CardMonthlyPaymentSummary[];
+}
+
+// ==========================================
+// FASE 4: CUENTAS POR COBRAR (receivables y payments)
+// ==========================================
+
+export const receivableSchema = z.object({
+  amigo: z.string().min(1, "El nombre de tu amigo es obligatorio").max(80),
+  concepto: z.string().min(1, "El concepto o producto es obligatorio").max(120),
+  compraAsociadaId: z.string().nullable().optional(),
+  montoCobrar: z
+    .number()
+    .int()
+    .positive("El monto a cobrar debe ser mayor a 0"),
+  cuotasAcordadas: z.number().int().min(1, "Mínimo 1 cuota").max(120),
+  tasaEfectivaAnual: z
+    .number()
+    .min(0, "La tasa no puede ser negativa")
+    .max(200)
+    .default(0),
+  fechaPrestamo: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (YYYY-MM-DD)"),
+  nota: z.string().max(300).nullable().optional(),
+});
+
+export type ReceivableInput = z.infer<typeof receivableSchema>;
+
+export const receivablePaymentSchema = z.object({
+  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (YYYY-MM-DD)"),
+  monto: z.number().int().positive("El abono debe ser mayor a 0"),
+  cuentaId: z
+    .string()
+    .min(1, "Selecciona la cuenta bancaria donde entró el abono"),
+  nota: z.string().max(200).nullable().optional(),
+});
+
+export type ReceivablePaymentInput = z.infer<typeof receivablePaymentSchema>;
+
+export interface ReceivablePayment extends ReceivablePaymentInput {
+  id: string;
+  receivableId: string;
+  cuentaNombre?: string;
+  transactionId?: string | null;
+  createdAt: string;
+}
+
+export interface Receivable extends ReceivableInput {
+  id: string;
+  payments: ReceivablePayment[];
+  createdAt: string;
+}
+
+export interface ComputedReceivable extends Receivable {
+  compraAsociadaDescripcion: string | null;
+  tarjetaId?: string | null;
+  tarjetaNombre?: string | null;
+  diaCorte?: number;
+  primeraFechaCorte?: string | null;
+  fechaCorteCicloActivo?: string | null;
+  listoParaCobrarEnInicio?: boolean;
+  tasaMensualPct: number;
+  cuotaSugeridaAmigo: number;
+  capitalPrestado: number;
+  saldoCapitalPendiente: number;
+  cuotaActualNumero: number;
+  capitalCuotaActual: number;
+  interesCuotaActual: number;
+  diasCuotaActual: number;
+  totalACobrarConInteres: number;
+  totalAbonado: number;
+  saldoPendiente: number;
+  porcentajePagado: number;
+  saldada: boolean;
+}
+
+export interface FriendReceivableSummary {
+  amigo: string;
+  totalPrestadoCapital: number;
+  totalPrestadoConInteres: number;
+  totalAbonado: number;
+  saldoPendiente: number;
+  saldoCapitalPendiente: number;
+  cuotaMensualEstimada: number;
+  comprasActivasCount: number;
+}
+
+export interface ReceivablesSummary {
+  totalGeneralPorCobrar: number;
+  totalGeneralAbonado: number;
+  amigos: FriendReceivableSummary[];
+  items: ComputedReceivable[];
+}
+
+// ==========================================
+// ALMACENAMIENTO LOCAL (.data/local-db.json)
+// ==========================================
+
+interface LocalDatabase {
+  accounts: Account[];
+  cards: Card[];
+  pockets: Pocket[];
+  transactions: Transaction[];
+  installmentPurchases: InstallmentPurchase[];
+  subscriptions: Subscription[];
+  receivables: Receivable[];
+  customCategories?: CustomCategory[];
+}
+
+const LOCAL_DB_DIR = path.join(process.cwd(), ".data");
+const LOCAL_DB_FILE = path.join(LOCAL_DB_DIR, "local-db.json");
+
+const DEFAULT_SEED_DATA: LocalDatabase = {
+  accounts: [],
+  cards: [],
+  pockets: [],
+  transactions: [],
+  installmentPurchases: [],
+  subscriptions: [],
+  receivables: [],
+  customCategories: [],
+};
+
+async function readLocalDb(): Promise<LocalDatabase> {
+  try {
+    const raw = await fs.readFile(LOCAL_DB_FILE, "utf8");
+    const parsed = JSON.parse(raw) as Partial<LocalDatabase>;
+    return {
+      accounts: parsed.accounts ?? DEFAULT_SEED_DATA.accounts,
+      cards: parsed.cards ?? DEFAULT_SEED_DATA.cards,
+      pockets: parsed.pockets ?? DEFAULT_SEED_DATA.pockets,
+      transactions: parsed.transactions ?? DEFAULT_SEED_DATA.transactions,
+      installmentPurchases:
+        parsed.installmentPurchases ?? DEFAULT_SEED_DATA.installmentPurchases,
+      subscriptions: parsed.subscriptions ?? DEFAULT_SEED_DATA.subscriptions,
+      receivables: parsed.receivables ?? DEFAULT_SEED_DATA.receivables,
+      customCategories:
+        parsed.customCategories ?? DEFAULT_SEED_DATA.customCategories,
+    };
+  } catch {
+    await fs.mkdir(LOCAL_DB_DIR, { recursive: true });
+    await fs.writeFile(
+      LOCAL_DB_FILE,
+      JSON.stringify(DEFAULT_SEED_DATA, null, 2),
+      "utf8",
+    );
+    return structuredClone(DEFAULT_SEED_DATA);
+  }
+}
+
+// Cola en memoria para serializar escrituras concurrentes sobre local-db.json
+let dbWriteChain: Promise<void> = Promise.resolve();
+
+async function writeLocalDb(data: LocalDatabase): Promise<void> {
+  const nextWrite = dbWriteChain.then(async () => {
+    await fs.mkdir(LOCAL_DB_DIR, { recursive: true });
+    await fs.writeFile(LOCAL_DB_FILE, JSON.stringify(data, null, 2), "utf8");
+  });
+  dbWriteChain = nextWrite.catch(() => {});
+  return nextWrite;
+}
+
+// ==========================================
+// OPERACIONES DE COLECCIÓN (FIRESTORE / LOCAL)
+// ==========================================
+
+export async function listAccounts(): Promise<Account[]> {
+  if (firebaseConfigured()) {
+    const snap = await getDb().collection("accounts").orderBy("createdAt", "asc").get();
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Account, "id">) }));
+  }
+  const db = await readLocalDb();
+  return db.accounts;
+}
+
+export async function createAccount(input: AccountInput): Promise<Account> {
+  const item: Account = {
+    id: `acc-${randomUUID().slice(0, 8)}`,
+    ...input,
+    createdAt: new Date().toISOString(),
+  };
+  if (firebaseConfigured()) {
+    const { id, ...rest } = item;
+    await getDb().collection("accounts").doc(id).set(rest);
+    return item;
+  }
+  const db = await readLocalDb();
+  db.accounts.push(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function updateAccount(
+  id: string,
+  input: AccountInput,
+): Promise<Account | null> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("accounts").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return null;
+    const existing = snap.data() as Omit<Account, "id">;
+    const updated: Omit<Account, "id"> = { ...existing, ...input };
+    await docRef.set(updated);
+    return { id, ...updated };
+  }
+  const db = await readLocalDb();
+  const idx = db.accounts.findIndex((a) => a.id === id);
+  if (idx === -1) return null;
+  db.accounts[idx] = { ...db.accounts[idx], ...input };
+  await writeLocalDb(db);
+  return db.accounts[idx];
+}
+
+export async function deleteAccount(id: string): Promise<boolean> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("accounts").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return false;
+    await docRef.delete();
+    return true;
+  }
+  const db = await readLocalDb();
+  const len = db.accounts.length;
+  db.accounts = db.accounts.filter((a) => a.id !== id);
+  if (db.accounts.length === len) return false;
+  await writeLocalDb(db);
+  return true;
+}
+
+export async function listCards(): Promise<Card[]> {
+  if (firebaseConfigured()) {
+    const snap = await getDb().collection("cards").orderBy("createdAt", "asc").get();
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Card, "id">) }));
+  }
+  const db = await readLocalDb();
+  return db.cards;
+}
+
+export async function createCard(input: CardInput): Promise<Card> {
+  const item: Card = {
+    id: `card-${randomUUID().slice(0, 8)}`,
+    ...input,
+    createdAt: new Date().toISOString(),
+  };
+  if (firebaseConfigured()) {
+    const { id, ...rest } = item;
+    await getDb().collection("cards").doc(id).set(rest);
+    return item;
+  }
+  const db = await readLocalDb();
+  db.cards.push(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function updateCard(
+  id: string,
+  input: CardInput,
+): Promise<Card | null> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("cards").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return null;
+    const existing = snap.data() as Omit<Card, "id">;
+    const updated: Omit<Card, "id"> = { ...existing, ...input };
+    await docRef.set(updated);
+    return { id, ...updated };
+  }
+  const db = await readLocalDb();
+  const idx = db.cards.findIndex((c) => c.id === id);
+  if (idx === -1) return null;
+  db.cards[idx] = { ...db.cards[idx], ...input };
+  await writeLocalDb(db);
+  return db.cards[idx];
+}
+
+export async function deleteCard(id: string): Promise<boolean> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("cards").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return false;
+    await docRef.delete();
+    return true;
+  }
+  const db = await readLocalDb();
+  const len = db.cards.length;
+  db.cards = db.cards.filter((c) => c.id !== id);
+  if (db.cards.length === len) return false;
+  await writeLocalDb(db);
+  return true;
+}
+
+export async function adjustCardStatement(
+  cardId: string,
+  deudaExtracto: number,
+  pagoMinimoMes?: number | null,
+  fechaCorte?: string,
+): Promise<Card | null> {
+  const allCards = await listCards();
+  const card = allCards.find((c) => c.id === cardId);
+  if (!card) return null;
+
+  // 1. Actualizar deuda inicial y pago mínimo de la tarjeta
+  const updatedCard = await updateCard(cardId, {
+    nombre: card.nombre,
+    cupo: card.cupo,
+    deudaInicial: deudaExtracto,
+    pagoMinimoMes:
+      pagoMinimoMes !== undefined ? pagoMinimoMes : card.pagoMinimoMes,
+    diaCorte: card.diaCorte,
+    diaPago: card.diaPago,
+    costoAvance: card.costoAvance,
+    ultimos4Digitos: card.ultimos4Digitos,
+  });
+
+  // 2. Marcar todas las compras previas con esta tarjeta como ya incluidas en este extracto
+  const cutoff = fechaCorte || new Date().toISOString().slice(0, 10);
+  const allTx = await listTransactions();
+  const cardTxs = allTx.filter(
+    (tx) =>
+      tx.tarjetaId === cardId &&
+      tx.tipo === "gasto" &&
+      tx.categoria !== "pago_tarjeta" &&
+      tx.fecha <= cutoff &&
+      !tx.yaIncluidoEnDeudaInicial,
+  );
+
+  for (const tx of cardTxs) {
+    await updateTransaction(tx.id, {
+      tipo: tx.tipo,
+      monto: tx.monto,
+      fecha: tx.fecha,
+      cuentaId: tx.cuentaId,
+      cuentaDestinoId: tx.cuentaDestinoId,
+      tarjetaId: tx.tarjetaId,
+      bolsilloId: tx.bolsilloId,
+      categoria: tx.categoria,
+      nota: tx.nota,
+      textoOriginal: tx.textoOriginal,
+      yaIncluidoEnDeudaInicial: true,
+    });
+  }
+
+  return updatedCard;
+}
+
+export async function listPockets(): Promise<Pocket[]> {
+  if (firebaseConfigured()) {
+    const snap = await getDb().collection("pockets").orderBy("createdAt", "asc").get();
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Pocket, "id">) }));
+  }
+  const db = await readLocalDb();
+  return db.pockets;
+}
+
+export async function createPocket(input: PocketInput): Promise<Pocket> {
+  const item: Pocket = {
+    id: `pock-${randomUUID().slice(0, 8)}`,
+    ...input,
+    meta: input.meta ?? null,
+    createdAt: new Date().toISOString(),
+  };
+  if (firebaseConfigured()) {
+    const { id, ...rest } = item;
+    await getDb().collection("pockets").doc(id).set(rest);
+    return item;
+  }
+  const db = await readLocalDb();
+  db.pockets.push(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function updatePocket(
+  id: string,
+  input: PocketInput,
+): Promise<Pocket | null> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("pockets").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return null;
+    const existing = snap.data() as Omit<Pocket, "id">;
+    const updated: Omit<Pocket, "id"> = {
+      ...existing,
+      ...input,
+      meta: input.meta ?? null,
+    };
+    await docRef.set(updated);
+    return { id, ...updated };
+  }
+  const db = await readLocalDb();
+  const idx = db.pockets.findIndex((p) => p.id === id);
+  if (idx === -1) return null;
+  db.pockets[idx] = {
+    ...db.pockets[idx],
+    ...input,
+    meta: input.meta ?? null,
+  };
+  await writeLocalDb(db);
+  return db.pockets[idx];
+}
+
+export async function deletePocket(id: string): Promise<boolean> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("pockets").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return false;
+    await docRef.delete();
+    return true;
+  }
+  const db = await readLocalDb();
+  const len = db.pockets.length;
+  db.pockets = db.pockets.filter((p) => p.id !== id);
+  if (db.pockets.length === len) return false;
+  await writeLocalDb(db);
+  return true;
+}
+
+// ==========================================
+// CATEGORÍAS PERSONALIZADAS (categories)
+// ==========================================
+
+export async function listCustomCategories(): Promise<CustomCategory[]> {
+  if (firebaseConfigured()) {
+    const snap = await getDb()
+      .collection("categories")
+      .orderBy("createdAt", "asc")
+      .get();
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<CustomCategory, "id">),
+    }));
+  }
+  const db = await readLocalDb();
+  return db.customCategories ?? [];
+}
+
+export async function createCustomCategory(
+  input: CustomCategoryInput,
+): Promise<CustomCategory> {
+  const slug =
+    input.nombre
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "") || `cat_${randomUUID().slice(0, 6)}`;
+
+  const item: CustomCategory = {
+    id: `cat-${randomUUID().slice(0, 8)}`,
+    slug,
+    nombre: input.nombre.trim(),
+    grupo: input.grupo,
+    descripcion: input.descripcion?.trim() || `${input.grupo} · Categoría personalizada`,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (firebaseConfigured()) {
+    const { id, ...rest } = item;
+    await getDb().collection("categories").doc(id).set(rest);
+    return item;
+  }
+
+  const db = await readLocalDb();
+  db.customCategories = [...(db.customCategories ?? []), item];
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function deleteCustomCategory(id: string): Promise<boolean> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("categories").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return false;
+    await docRef.delete();
+    return true;
+  }
+
+  const db = await readLocalDb();
+  const list = db.customCategories ?? [];
+  const next = list.filter((c) => c.id !== id);
+  if (next.length === list.length) return false;
+  db.customCategories = next;
+  await writeLocalDb(db);
+  return true;
+}
+
+export interface TransactionFilter {
+  mes?: string; // YYYY-MM
+  cuentaId?: string;
+  tarjetaId?: string;
+  bolsilloId?: string;
+  tipo?: string;
+}
+
+export async function listTransactions(
+  filter?: TransactionFilter,
+): Promise<Transaction[]> {
+  let items: Transaction[];
+  if (firebaseConfigured()) {
+    const snap = await getDb()
+      .collection("transactions")
+      .orderBy("fecha", "desc")
+      .get();
+    items = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<Transaction, "id">),
+    }));
+  } else {
+    const db = await readLocalDb();
+    items = [...db.transactions].sort((a, b) =>
+      b.fecha.localeCompare(a.fecha) || b.createdAt.localeCompare(a.createdAt),
+    );
+  }
+
+  if (!filter) return items;
+
+  return items.filter((tx) => {
+    if (filter.mes && !tx.fecha.startsWith(filter.mes)) return false;
+    if (
+      filter.cuentaId &&
+      tx.cuentaId !== filter.cuentaId &&
+      tx.cuentaDestinoId !== filter.cuentaId
+    ) {
+      return false;
+    }
+    if (filter.tarjetaId && tx.tarjetaId !== filter.tarjetaId) return false;
+    if (filter.bolsilloId && tx.bolsilloId !== filter.bolsilloId) return false;
+    if (filter.tipo && tx.tipo !== filter.tipo) return false;
+    return true;
+  });
+}
+
+export async function createTransaction(
+  input: TransactionInput,
+): Promise<Transaction> {
+  const item: Transaction = {
+    id: `tx-${randomUUID().slice(0, 8)}`,
+    tipo: input.tipo,
+    monto: input.monto,
+    fecha: input.fecha,
+    cuentaId: input.cuentaId ?? null,
+    cuentaDestinoId: input.cuentaDestinoId ?? null,
+    tarjetaId: input.tarjetaId ?? null,
+    bolsilloId: input.bolsilloId ?? null,
+    categoria: input.categoria,
+    nota: input.nota ?? null,
+    textoOriginal: input.textoOriginal ?? null,
+    yaIncluidoEnDeudaInicial: input.yaIncluidoEnDeudaInicial ?? false,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (firebaseConfigured()) {
+    const { id, ...rest } = item;
+    await getDb().collection("transactions").doc(id).set(rest);
+    return item;
+  }
+
+  const db = await readLocalDb();
+  db.transactions.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function updateTransaction(
+  id: string,
+  input: TransactionInput,
+): Promise<Transaction | null> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("transactions").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return null;
+    const existing = snap.data() as Omit<Transaction, "id">;
+    const updated: Omit<Transaction, "id"> = {
+      ...existing,
+      tipo: input.tipo,
+      monto: input.monto,
+      fecha: input.fecha,
+      cuentaId: input.cuentaId ?? null,
+      cuentaDestinoId: input.cuentaDestinoId ?? null,
+      tarjetaId: input.tarjetaId ?? null,
+      bolsilloId: input.bolsilloId ?? null,
+      categoria: input.categoria,
+      nota: input.nota ?? null,
+      textoOriginal: input.textoOriginal ?? null,
+      yaIncluidoEnDeudaInicial:
+        input.yaIncluidoEnDeudaInicial ??
+        (existing as { yaIncluidoEnDeudaInicial?: boolean }).yaIncluidoEnDeudaInicial ??
+        false,
+    };
+    await docRef.set(updated);
+    return { id, ...updated };
+  }
+
+  const db = await readLocalDb();
+  const idx = db.transactions.findIndex((t) => t.id === id);
+  if (idx === -1) return null;
+  const updated: Transaction = {
+    ...db.transactions[idx],
+    tipo: input.tipo,
+    monto: input.monto,
+    fecha: input.fecha,
+    cuentaId: input.cuentaId ?? null,
+    cuentaDestinoId: input.cuentaDestinoId ?? null,
+    tarjetaId: input.tarjetaId ?? null,
+    bolsilloId: input.bolsilloId ?? null,
+    categoria: input.categoria,
+    nota: input.nota ?? null,
+    textoOriginal: input.textoOriginal ?? null,
+    yaIncluidoEnDeudaInicial:
+      input.yaIncluidoEnDeudaInicial ??
+      db.transactions[idx].yaIncluidoEnDeudaInicial ??
+      false,
+  };
+  db.transactions[idx] = updated;
+  await writeLocalDb(db);
+  return updated;
+}
+
+export async function deleteTransaction(id: string): Promise<boolean> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("transactions").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return false;
+    await docRef.delete();
+    return true;
+  }
+
+  const db = await readLocalDb();
+  const initialLen = db.transactions.length;
+  db.transactions = db.transactions.filter((t) => t.id !== id);
+  if (db.transactions.length === initialLen) return false;
+  await writeLocalDb(db);
+  return true;
+}
+
+// ==========================================
+// CRUD DE COMPRAS A CUOTAS (installmentPurchases)
+// ==========================================
+
+export async function listInstallmentPurchases(
+  tarjetaId?: string,
+): Promise<InstallmentPurchase[]> {
+  let items: InstallmentPurchase[];
+  if (firebaseConfigured()) {
+    const snap = await getDb()
+      .collection("installmentPurchases")
+      .orderBy("fechaCompra", "desc")
+      .get();
+    items = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<InstallmentPurchase, "id">),
+    }));
+  } else {
+    const db = await readLocalDb();
+    items = [...db.installmentPurchases].sort(
+      (a, b) =>
+        b.fechaCompra.localeCompare(a.fechaCompra) ||
+        b.createdAt.localeCompare(a.createdAt),
+    );
+  }
+  if (tarjetaId) {
+    return items.filter((item) => item.tarjetaId === tarjetaId);
+  }
+  return items;
+}
+
+export async function createInstallmentPurchase(
+  input: InstallmentPurchaseInput,
+): Promise<InstallmentPurchase> {
+  const item: InstallmentPurchase = {
+    id: `inst-${randomUUID().slice(0, 8)}`,
+    ...input,
+    cuotaManual: input.cuotaManual ?? null,
+    createdAt: new Date().toISOString(),
+  };
+  if (firebaseConfigured()) {
+    const { id, ...rest } = item;
+    await getDb().collection("installmentPurchases").doc(id).set(rest);
+    return item;
+  }
+  const db = await readLocalDb();
+  db.installmentPurchases.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function updateInstallmentPurchase(
+  id: string,
+  input: InstallmentPurchaseInput,
+): Promise<InstallmentPurchase | null> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("installmentPurchases").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return null;
+    const existing = snap.data() as Omit<InstallmentPurchase, "id">;
+    const updated: Omit<InstallmentPurchase, "id"> = {
+      ...existing,
+      ...input,
+      cuotaManual: input.cuotaManual ?? null,
+    };
+    await docRef.set(updated);
+    return { id, ...updated };
+  }
+  const db = await readLocalDb();
+  const idx = db.installmentPurchases.findIndex((i) => i.id === id);
+  if (idx === -1) return null;
+  db.installmentPurchases[idx] = {
+    ...db.installmentPurchases[idx],
+    ...input,
+    cuotaManual: input.cuotaManual ?? null,
+  };
+  await writeLocalDb(db);
+  return db.installmentPurchases[idx];
+}
+
+export async function deleteInstallmentPurchase(id: string): Promise<boolean> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("installmentPurchases").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return false;
+    await docRef.delete();
+    return true;
+  }
+  const db = await readLocalDb();
+  const len = db.installmentPurchases.length;
+  db.installmentPurchases = db.installmentPurchases.filter((i) => i.id !== id);
+  if (db.installmentPurchases.length === len) return false;
+  await writeLocalDb(db);
+  return true;
+}
+
+// ==========================================
+// CRUD DE SUSCRIPCIONES (subscriptions)
+// ==========================================
+
+export async function listSubscriptions(): Promise<Subscription[]> {
+  if (firebaseConfigured()) {
+    const snap = await getDb()
+      .collection("subscriptions")
+      .orderBy("diaCobro", "asc")
+      .get();
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<Subscription, "id">),
+    }));
+  }
+  const db = await readLocalDb();
+  return [...db.subscriptions].sort((a, b) => a.diaCobro - b.diaCobro);
+}
+
+export async function createSubscription(
+  input: SubscriptionInput,
+): Promise<Subscription> {
+  const item: Subscription = {
+    id: `sub-${randomUUID().slice(0, 8)}`,
+    ...input,
+    tarjetaId: input.tarjetaId ?? null,
+    cuentaId: input.cuentaId ?? null,
+    bolsilloId: input.bolsilloId ?? null,
+    categoria: input.categoria ?? "servicios",
+    tipoGasto: input.tipoGasto ?? "servicios",
+    descripcion: input.descripcion ?? "",
+    ultimoMesPagado: input.ultimoMesPagado ?? null,
+    ultimoPagoFecha: input.ultimoPagoFecha ?? null,
+    ultimoPagoMonto: input.ultimoPagoMonto ?? null,
+    ultimoPagoTxId: input.ultimoPagoTxId ?? null,
+    createdAt: new Date().toISOString(),
+  };
+  if (firebaseConfigured()) {
+    const { id, ...rest } = item;
+    await getDb().collection("subscriptions").doc(id).set(rest);
+    return item;
+  }
+  const db = await readLocalDb();
+  db.subscriptions.push(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function updateSubscription(
+  id: string,
+  input: SubscriptionInput,
+): Promise<Subscription | null> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("subscriptions").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return null;
+    const existing = snap.data() as Omit<Subscription, "id">;
+    const updated: Omit<Subscription, "id"> = {
+      ...existing,
+      ...input,
+      tarjetaId: input.tarjetaId ?? null,
+      cuentaId: input.cuentaId ?? null,
+      bolsilloId: input.bolsilloId ?? null,
+      categoria: input.categoria ?? existing.categoria ?? "servicios",
+      tipoGasto: input.tipoGasto ?? existing.tipoGasto ?? "servicios",
+      descripcion: input.descripcion ?? existing.descripcion ?? "",
+      ultimoMesPagado:
+        input.ultimoMesPagado !== undefined
+          ? input.ultimoMesPagado
+          : existing.ultimoMesPagado ?? null,
+      ultimoPagoFecha:
+        input.ultimoPagoFecha !== undefined
+          ? input.ultimoPagoFecha
+          : existing.ultimoPagoFecha ?? null,
+      ultimoPagoMonto:
+        input.ultimoPagoMonto !== undefined
+          ? input.ultimoPagoMonto
+          : existing.ultimoPagoMonto ?? null,
+      ultimoPagoTxId:
+        input.ultimoPagoTxId !== undefined
+          ? input.ultimoPagoTxId
+          : existing.ultimoPagoTxId ?? null,
+    };
+    await docRef.set(updated);
+    return { id, ...updated };
+  }
+  const db = await readLocalDb();
+  const idx = db.subscriptions.findIndex((s) => s.id === id);
+  if (idx === -1) return null;
+  db.subscriptions[idx] = {
+    ...db.subscriptions[idx],
+    ...input,
+    tarjetaId: input.tarjetaId ?? null,
+    cuentaId: input.cuentaId ?? null,
+    bolsilloId: input.bolsilloId ?? null,
+    categoria: input.categoria ?? db.subscriptions[idx].categoria ?? "servicios",
+    tipoGasto: input.tipoGasto ?? db.subscriptions[idx].tipoGasto ?? "servicios",
+    descripcion: input.descripcion ?? db.subscriptions[idx].descripcion ?? "",
+    ultimoMesPagado:
+      input.ultimoMesPagado !== undefined
+        ? input.ultimoMesPagado
+        : db.subscriptions[idx].ultimoMesPagado ?? null,
+    ultimoPagoFecha:
+      input.ultimoPagoFecha !== undefined
+        ? input.ultimoPagoFecha
+        : db.subscriptions[idx].ultimoPagoFecha ?? null,
+    ultimoPagoMonto:
+      input.ultimoPagoMonto !== undefined
+        ? input.ultimoPagoMonto
+        : db.subscriptions[idx].ultimoPagoMonto ?? null,
+    ultimoPagoTxId:
+      input.ultimoPagoTxId !== undefined
+        ? input.ultimoPagoTxId
+        : db.subscriptions[idx].ultimoPagoTxId ?? null,
+  };
+  await writeLocalDb(db);
+  return db.subscriptions[idx];
+}
+
+export async function paySubscriptionBill(
+  id: string,
+  options: {
+    monto?: number;
+    fecha?: string;
+    sourceTarget: string;
+    mes?: string;
+    nota?: string;
+  },
+): Promise<{ subscription: Subscription; transaction: Transaction } | null> {
+  const subs = await listSubscriptions();
+  const sub = subs.find((s) => s.id === id);
+  if (!sub) return null;
+
+  const fecha = options.fecha || new Date().toISOString().slice(0, 10);
+  const mes = options.mes || fecha.slice(0, 7);
+  const monto = options.monto && options.monto > 0 ? options.monto : sub.valor;
+  if (!monto || monto <= 0) {
+    throw new Error("Debes especificar un valor a pagar mayor a 0.");
+  }
+
+  let cuentaId: string | null = null;
+  let tarjetaId: string | null = null;
+  let bolsilloId: string | null = null;
+
+  if (options.sourceTarget.startsWith("card:")) {
+    tarjetaId = options.sourceTarget.replace("card:", "");
+  } else if (options.sourceTarget.startsWith("acc:")) {
+    cuentaId = options.sourceTarget.replace("acc:", "");
+  } else if (options.sourceTarget.startsWith("pocket:")) {
+    bolsilloId = options.sourceTarget.replace("pocket:", "");
+    const pockets = await listPockets();
+    const pocket = pockets.find((p) => p.id === bolsilloId);
+    if (pocket) cuentaId = pocket.cuentaId;
+  } else {
+    if (sub.tarjetaId) tarjetaId = sub.tarjetaId;
+    else if (sub.cuentaId) cuentaId = sub.cuentaId;
+    else if (sub.bolsilloId) bolsilloId = sub.bolsilloId;
+  }
+
+  const txNota = options.nota || `Pago factura: ${sub.nombre} (${mes})`;
+  const tx = await createTransaction({
+    tipo: "gasto",
+    monto,
+    fecha,
+    cuentaId,
+    tarjetaId,
+    bolsilloId,
+    categoria: sub.categoria || "servicios",
+    nota: txNota,
+  });
+
+  const updatedSub = await updateSubscription(id, {
+    ...sub,
+    ultimoMesPagado: mes,
+    ultimoPagoFecha: fecha,
+    ultimoPagoMonto: monto,
+    ultimoPagoTxId: tx.id,
+  });
+
+  return { subscription: updatedSub ?? sub, transaction: tx };
+}
+
+export async function revertSubscriptionBillPayment(
+  id: string,
+): Promise<Subscription | null> {
+  const subs = await listSubscriptions();
+  const sub = subs.find((s) => s.id === id);
+  if (!sub) return null;
+
+  if (sub.ultimoPagoTxId) {
+    try {
+      await deleteTransaction(sub.ultimoPagoTxId);
+    } catch {
+      // Ignorar si ya fue eliminada manualmente
+    }
+  }
+
+  const updatedSub = await updateSubscription(id, {
+    ...sub,
+    ultimoMesPagado: null,
+    ultimoPagoFecha: null,
+    ultimoPagoMonto: null,
+    ultimoPagoTxId: null,
+  });
+
+  return updatedSub;
+}
+
+/**
+ * Procesa automáticamente los cobros de suscripciones asociadas a una tarjeta de crédito.
+ * Si hoy es >= al día de cobro (diaCobro) del mes actual y la suscripción aún no ha sido cobrada este mes,
+ * se genera automáticamente el movimiento de gasto en la tarjeta de crédito y se marca como pagada para este mes.
+ */
+export async function processAutoCardSubscriptions(): Promise<number> {
+  const subs = await listSubscriptions();
+  const now = new Date();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const currentDay = now.getDate();
+
+  let processedCount = 0;
+
+  for (const s of subs) {
+    if (
+      s.activa &&
+      s.tarjetaId &&
+      s.valor > 0 &&
+      !s.esVariable &&
+      s.ultimoMesPagado !== currentMonth &&
+      currentDay >= s.diaCobro
+    ) {
+      const dayStr = String(s.diaCobro).padStart(2, "0");
+      const txFecha = `${currentMonth}-${dayStr}`;
+
+      try {
+        const tx = await createTransaction({
+          tipo: "gasto",
+          monto: s.valor,
+          fecha: txFecha,
+          tarjetaId: s.tarjetaId,
+          cuentaId: null,
+          bolsilloId: null,
+          categoria: s.categoria || "suscripciones",
+          nota: `Cobro automático suscripción: ${s.nombre} (${currentMonth})`,
+        });
+
+        await updateSubscription(s.id, {
+          ...s,
+          ultimoMesPagado: currentMonth,
+          ultimoPagoFecha: txFecha,
+          ultimoPagoMonto: s.valor,
+          ultimoPagoTxId: tx.id,
+        });
+
+        processedCount++;
+      } catch (err) {
+        console.error(
+          `Error al procesar cobro automático para suscripción ${s.id}:`,
+          err,
+        );
+      }
+    }
+  }
+
+  return processedCount;
+}
+
+export async function deleteSubscription(id: string): Promise<boolean> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("subscriptions").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return false;
+    await docRef.delete();
+    return true;
+  }
+  const db = await readLocalDb();
+  const len = db.subscriptions.length;
+  db.subscriptions = db.subscriptions.filter((s) => s.id !== id);
+  if (db.subscriptions.length === len) return false;
+  await writeLocalDb(db);
+  return true;
+}
+
+export function enrichInstallmentPurchase(
+  purchase: InstallmentPurchase,
+  cardNameMap: Map<string, string>,
+  cardCorteMap?: Map<string, number>,
+  cardCostoAvanceMap?: Map<string, number>,
+): ComputedInstallmentPurchase {
+  // Si la compra es avance o tiene costoAvance, se aplica al primer corte
+  const comisionAvance =
+    purchase.esAvance || (purchase.costoAvance !== undefined && purchase.costoAvance !== null)
+      ? (purchase.costoAvance ?? cardCostoAvanceMap?.get(purchase.tarjetaId) ?? 0)
+      : 0;
+
+  // Cálculo bancario: capital fijo + interés por días sobre el saldo + comisión avance si aplica.
+  const { tasaMensualPct, plan, totalIntereses } = buildBankSchedule(
+    purchase.montoTotal,
+    purchase.cuotas,
+    purchase.tasaEfectivaAnual,
+    purchase.fechaCompra,
+    cardCorteMap?.get(purchase.tarjetaId) ?? null,
+    comisionAvance,
+  );
+  const cuotasRestantes = Math.max(0, purchase.cuotas - purchase.cuotasPagadas);
+  const actual =
+    plan[Math.min(purchase.cuotasPagadas, Math.max(0, plan.length - 1))] ?? null;
+  const cuotaCalculada = cuotasRestantes > 0 && actual ? actual.cuota : 0;
+  const cuotaMensualEfectiva = purchase.cuotaManual ?? cuotaCalculada;
+  const saldoCapitalEstimado =
+    purchase.cuotasPagadas <= 0
+      ? purchase.montoTotal
+      : (plan[purchase.cuotasPagadas - 1]?.saldo ?? 0);
+
+  return {
+    ...purchase,
+    tarjetaNombre: cardNameMap.get(purchase.tarjetaId) ?? "Tarjeta",
+    tasaMensualPct,
+    cuotaCalculada,
+    cuotaMensualEfectiva,
+    cuotasRestantes,
+    saldoCapitalEstimado,
+    activa: cuotasRestantes > 0,
+    cuotaActualNumero: actual?.numero ?? 0,
+    capitalCuotaActual: cuotasRestantes > 0 ? (actual?.capital ?? 0) : 0,
+    interesCuotaActual: cuotasRestantes > 0 ? (actual?.interes ?? 0) : 0,
+    comisionAvanceCuotaActual: cuotasRestantes > 0 ? (actual?.comisionAvance ?? 0) : 0,
+    diasCuotaActual: actual?.dias ?? 0,
+    fechaCorteCuotaActual: actual?.fechaCorte ?? null,
+    totalInteresesEstimado: totalIntereses,
+    plan,
+  };
+}
+
+export function buildCardCorteMap(cards: Card[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const c of cards) map.set(c.id, c.diaCorte);
+  return map;
+}
+
+export async function computeInstallmentsSummary(): Promise<InstallmentsMonthlySummary> {
+  const [cards, accounts, rawPurchases, rawSubscriptions] = await Promise.all([
+    listCards(),
+    listAccounts(),
+    listInstallmentPurchases(),
+    listSubscriptions(),
+  ]);
+
+  const cardNameMap = new Map<string, string>();
+  for (const c of cards) cardNameMap.set(c.id, c.nombre);
+
+  const accountNameMap = new Map<string, string>();
+  for (const a of accounts) accountNameMap.set(a.id, a.nombre);
+
+  const cardCorteMap = new Map<string, number>();
+  const cardCostoAvanceMap = new Map<string, number>();
+  for (const c of cards) {
+    cardCorteMap.set(c.id, c.diaCorte);
+    if (c.costoAvance) cardCostoAvanceMap.set(c.id, c.costoAvance);
+  }
+
+  const enrichedPurchases = rawPurchases.map((p) =>
+    enrichInstallmentPurchase(p, cardNameMap, cardCorteMap, cardCostoAvanceMap),
+  );
+
+  const enrichedSubscriptions: ComputedSubscription[] = rawSubscriptions.map(
+    (s) => ({
+      ...s,
+      medioPagoNombre: s.tarjetaId
+        ? (cardNameMap.get(s.tarjetaId) ?? "Tarjeta")
+        : s.cuentaId
+          ? (accountNameMap.get(s.cuentaId) ?? "Cuenta")
+          : "Sin asignar",
+      costoMensualEquivalente:
+        s.periodicidad === "mensual" ? s.valor : Math.round(s.valor / 12),
+    }),
+  );
+
+  const tarjetas: CardMonthlyPaymentSummary[] = cards.map((card) => {
+    const comprasTarjeta = enrichedPurchases.filter(
+      (p) => p.tarjetaId === card.id,
+    );
+    const comprasActivas = comprasTarjeta.filter((p) => p.activa);
+    const suscripcionesTarjeta = enrichedSubscriptions.filter(
+      (s) => s.tarjetaId === card.id,
+    );
+    const suscripcionesActivas = suscripcionesTarjeta.filter((s) => s.activa);
+
+    const totalCuotasMes = comprasActivas.reduce(
+      (sum, p) => sum + p.cuotaMensualEfectiva,
+      0,
+    );
+    const totalSuscripcionesMes = suscripcionesActivas.reduce(
+      (sum, s) => sum + s.costoMensualEquivalente,
+      0,
+    );
+    const totalCalculadoMes = totalCuotasMes + totalSuscripcionesMes;
+    const pagoMinimoMes = card.pagoMinimoMes ?? null;
+    // Si tienes pago mínimo definido en el extracto (incluyendo 0 si ya quedó al día), lo respeta;
+    // si es null (no definido), usa el total calculado por cuotas + suscripciones.
+    const totalPagarMes =
+      pagoMinimoMes !== null && pagoMinimoMes !== undefined
+        ? Math.max(0, pagoMinimoMes)
+        : totalCalculadoMes;
+
+    return {
+      tarjetaId: card.id,
+      tarjetaNombre: card.nombre,
+      diaCorte: card.diaCorte,
+      diaPago: card.diaPago,
+      cupo: card.cupo,
+      deudaInicial: card.deudaInicial ?? 0,
+      pagoMinimoMes,
+      totalCuotasMes,
+      totalSuscripcionesMes,
+      totalCalculadoMes,
+      totalPagarMes,
+      comprasActivasCount: comprasActivas.length,
+      suscripcionesActivasCount: suscripcionesActivas.length,
+      compras: comprasTarjeta,
+      suscripciones: suscripcionesTarjeta,
+    };
+  });
+
+  const totalGeneralTarjetasMes = tarjetas.reduce(
+    (sum, t) => sum + t.totalPagarMes,
+    0,
+  );
+
+  const totalSuscripcionesCuentasMes = enrichedSubscriptions
+    .filter((s) => s.activa && Boolean(s.cuentaId) && !s.tarjetaId)
+    .reduce((sum, s) => sum + s.costoMensualEquivalente, 0);
+
+  return {
+    totalGeneralTarjetasMes,
+    totalSuscripcionesCuentasMes,
+    tarjetas,
+  };
+}
+
+// ==========================================
+// CRUD DE CUENTAS POR COBRAR (receivables y payments)
+// ==========================================
+
+export async function listRawReceivables(): Promise<Receivable[]> {
+  if (firebaseConfigured()) {
+    const snap = await getDb()
+      .collection("receivables")
+      .orderBy("createdAt", "desc")
+      .get();
+    const results: Receivable[] = [];
+    for (const doc of snap.docs) {
+      const data = doc.data() as Omit<Receivable, "id" | "payments">;
+      const paymentsSnap = await doc.ref
+        .collection("payments")
+        .orderBy("fecha", "desc")
+        .get();
+      const payments: ReceivablePayment[] = paymentsSnap.docs.map((p) => ({
+        id: p.id,
+        ...(p.data() as Omit<ReceivablePayment, "id">),
+      }));
+      results.push({ id: doc.id, ...data, payments });
+    }
+    return results;
+  }
+
+  const db = await readLocalDb();
+  return [...db.receivables].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt),
+  );
+}
+
+export async function createReceivable(
+  input: ReceivableInput,
+): Promise<Receivable> {
+  const item: Receivable = {
+    id: `rec-${randomUUID().slice(0, 8)}`,
+    amigo: input.amigo.trim(),
+    concepto: input.concepto.trim(),
+    compraAsociadaId: input.compraAsociadaId ?? null,
+    montoCobrar: input.montoCobrar,
+    cuotasAcordadas: input.cuotasAcordadas,
+    tasaEfectivaAnual: input.tasaEfectivaAnual ?? 0,
+    fechaPrestamo: input.fechaPrestamo,
+    nota: input.nota ?? null,
+    payments: [],
+    createdAt: new Date().toISOString(),
+  };
+
+  if (firebaseConfigured()) {
+    const { id, payments, ...rest } = item;
+    void payments;
+    await getDb().collection("receivables").doc(id).set(rest);
+    return item;
+  }
+
+  const db = await readLocalDb();
+  db.receivables.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function updateReceivable(
+  id: string,
+  input: ReceivableInput,
+): Promise<Receivable | null> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("receivables").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return null;
+    const existing = snap.data() as Omit<Receivable, "id" | "payments">;
+    const updated = {
+      ...existing,
+      amigo: input.amigo.trim(),
+      concepto: input.concepto.trim(),
+      compraAsociadaId: input.compraAsociadaId ?? null,
+      montoCobrar: input.montoCobrar,
+      cuotasAcordadas: input.cuotasAcordadas,
+      tasaEfectivaAnual: input.tasaEfectivaAnual ?? 0,
+      fechaPrestamo: input.fechaPrestamo,
+      nota: input.nota ?? null,
+    };
+    await docRef.set(updated);
+    const paymentsSnap = await docRef
+      .collection("payments")
+      .orderBy("fecha", "desc")
+      .get();
+    const payments: ReceivablePayment[] = paymentsSnap.docs.map((p) => ({
+      id: p.id,
+      ...(p.data() as Omit<ReceivablePayment, "id">),
+    }));
+    return { id, ...updated, payments };
+  }
+
+  const db = await readLocalDb();
+  const idx = db.receivables.findIndex((r) => r.id === id);
+  if (idx === -1) return null;
+  db.receivables[idx] = {
+    ...db.receivables[idx],
+    amigo: input.amigo.trim(),
+    concepto: input.concepto.trim(),
+    compraAsociadaId: input.compraAsociadaId ?? null,
+    montoCobrar: input.montoCobrar,
+    cuotasAcordadas: input.cuotasAcordadas,
+    tasaEfectivaAnual: input.tasaEfectivaAnual ?? 0,
+    fechaPrestamo: input.fechaPrestamo,
+    nota: input.nota ?? null,
+  };
+  await writeLocalDb(db);
+  return db.receivables[idx];
+}
+
+export async function deleteReceivable(id: string): Promise<boolean> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("receivables").doc(id);
+    const snap = await docRef.get();
+    if (!snap.exists) return false;
+    await docRef.delete();
+    return true;
+  }
+
+  const db = await readLocalDb();
+  const len = db.receivables.length;
+  db.receivables = db.receivables.filter((r) => r.id !== id);
+  if (db.receivables.length === len) return false;
+  await writeLocalDb(db);
+  return true;
+}
+
+/**
+ * Registra un abono de un amigo en receivables/{id}/payments y crea automáticamente
+ * el movimiento de tipo "ingreso" en la cuenta bancaria donde entró el dinero,
+ * para que el saldo real de esa cuenta suba inmediatamente.
+ */
+export async function addReceivablePayment(
+  receivableId: string,
+  input: ReceivablePaymentInput,
+): Promise<ReceivablePayment | null> {
+  if (firebaseConfigured()) {
+    const docRef = getDb().collection("receivables").doc(receivableId);
+    const snap = await docRef.get();
+    if (!snap.exists) return null;
+    const rec = snap.data() as Omit<Receivable, "id" | "payments">;
+
+    const tx = await createTransaction({
+      tipo: "ingreso",
+      monto: input.monto,
+      fecha: input.fecha,
+      cuentaId: input.cuentaId,
+      cuentaDestinoId: null,
+      tarjetaId: null,
+      bolsilloId: null,
+      categoria: "cobro_amigo",
+      nota: `Abono de ${rec.amigo} — ${rec.concepto}${input.nota ? ` (${input.nota})` : ""}`,
+      textoOriginal: null,
+    });
+
+    const payment: ReceivablePayment = {
+      id: `pay-${randomUUID().slice(0, 8)}`,
+      receivableId,
+      fecha: input.fecha,
+      monto: input.monto,
+      cuentaId: input.cuentaId,
+      nota: input.nota ?? null,
+      transactionId: tx.id,
+      createdAt: new Date().toISOString(),
+    };
+
+    const { id, ...rest } = payment;
+    await docRef.collection("payments").doc(id).set(rest);
+    return payment;
+  }
+
+  const db = await readLocalDb();
+  const idx = db.receivables.findIndex((r) => r.id === receivableId);
+  if (idx === -1) return null;
+  const rec = db.receivables[idx];
+
+  const txId = `tx-${randomUUID().slice(0, 8)}`;
+  const tx: Transaction = {
+    id: txId,
+    tipo: "ingreso",
+    monto: input.monto,
+    fecha: input.fecha,
+    cuentaId: input.cuentaId,
+    cuentaDestinoId: null,
+    tarjetaId: null,
+    bolsilloId: null,
+    categoria: "cobro_amigo",
+    nota: `Abono de ${rec.amigo} — ${rec.concepto}${input.nota ? ` (${input.nota})` : ""}`,
+    textoOriginal: null,
+    createdAt: new Date().toISOString(),
+  };
+
+  const payment: ReceivablePayment = {
+    id: `pay-${randomUUID().slice(0, 8)}`,
+    receivableId,
+    fecha: input.fecha,
+    monto: input.monto,
+    cuentaId: input.cuentaId,
+    nota: input.nota ?? null,
+    transactionId: tx.id,
+    createdAt: new Date().toISOString(),
+  };
+
+  db.transactions.unshift(tx);
+  db.receivables[idx].payments = [
+    payment,
+    ...(db.receivables[idx].payments ?? []),
+  ];
+  await writeLocalDb(db);
+  return payment;
+}
+
+/**
+ * Liquida / marca como pagadas las cuotas del mes actual de las compras para amigos
+ * asociadas a una tarjeta de crédito cuando el usuario paga el extracto / cuota mínima.
+ */
+export async function settleCardFriendInstallments(
+  tarjetaId: string,
+  fecha: string,
+  cuentaId: string,
+  tarjetaNombre: string,
+): Promise<{ friendCount: number; totalSettled: number; amigosSaldados: string[] }> {
+  const purchases = await listInstallmentPurchases(tarjetaId);
+  const activePurchases = purchases.filter((p) => p.cuotasPagadas < p.cuotas);
+  if (activePurchases.length === 0) {
+    return { friendCount: 0, totalSettled: 0, amigosSaldados: [] };
+  }
+
+  const cards = await listCards();
+  const card = cards.find((c) => c.id === tarjetaId);
+  const cardDiaCorte = card?.diaCorte ?? 15;
+
+  const purchaseMap = new Map(activePurchases.map((p) => [p.id, p]));
+  const receivables = await listRawReceivables();
+
+  let friendCount = 0;
+  let totalSettled = 0;
+  const amigosSaldados: string[] = [];
+  const currentMonth = fecha.slice(0, 7);
+
+  for (const rec of receivables) {
+    if (!rec.compraAsociadaId || !purchaseMap.has(rec.compraAsociadaId)) continue;
+    const purchase = purchaseMap.get(rec.compraAsociadaId)!;
+
+    // Si la primera fecha de corte de esta compra aún no ha pasado, NO liquidar todavía
+    const primeraCorte = firstCorteAfter(purchase.fechaCompra, cardDiaCorte);
+    if (fecha < primeraCorte) continue;
+
+    // Verificar si ya tiene un pago registrado en este mismo mes
+    const alreadyPaidThisMonth = (rec.payments ?? []).some((p) =>
+      p.fecha.startsWith(currentMonth),
+    );
+    if (alreadyPaidThisMonth) continue;
+
+    // Calcular la cuota correspondiente a este mes
+    const cuotaAmigo = Math.round(
+      rec.montoCobrar / Math.max(1, rec.cuotasAcordadas),
+    );
+
+    // 1. Avanzar la compra a cuotas en la tarjeta (ej. 1/12 -> 2/12)
+    await updateInstallmentPurchase(purchase.id, {
+      descripcion: purchase.descripcion,
+      tarjetaId: purchase.tarjetaId,
+      montoTotal: purchase.montoTotal,
+      cuotas: purchase.cuotas,
+      cuotasPagadas: Math.min(purchase.cuotas, purchase.cuotasPagadas + 1),
+      tasaEfectivaAnual: purchase.tasaEfectivaAnual,
+      fechaCompra: purchase.fechaCompra,
+      esAvance: purchase.esAvance,
+      costoAvance: purchase.costoAvance,
+      cuotaManual: purchase.cuotaManual,
+    });
+
+    // 2. Registrar el pago en el receivable del amigo
+    const paymentId = `pay-${randomUUID().slice(0, 8)}`;
+    const paymentData = {
+      fecha,
+      monto: cuotaAmigo,
+      cuentaId,
+      nota: `Cuota mensual cubierta con pago de extracto ${tarjetaNombre}`,
+      transactionId: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    if (firebaseConfigured()) {
+      await getDb()
+        .collection("receivables")
+        .doc(rec.id)
+        .collection("payments")
+        .doc(paymentId)
+        .set(paymentData);
+    } else {
+      const db = await readLocalDb();
+      const rIdx = db.receivables.findIndex((r) => r.id === rec.id);
+      if (rIdx !== -1) {
+        db.receivables[rIdx].payments = [
+          { id: paymentId, receivableId: rec.id, ...paymentData },
+          ...(db.receivables[rIdx].payments ?? []),
+        ];
+        await writeLocalDb(db);
+      }
+    }
+
+    friendCount++;
+    totalSettled += cuotaAmigo;
+    amigosSaldados.push(`${rec.amigo} ($${cuotaAmigo.toLocaleString("es-CO")})`);
+  }
+
+  return { friendCount, totalSettled, amigosSaldados };
+}
+
+export async function computeReceivablesSummary(): Promise<ReceivablesSummary> {
+  const [rawReceivables, installments, accounts, cards] = await Promise.all([
+    listRawReceivables(),
+    listInstallmentPurchases(),
+    listAccounts(),
+    listCards(),
+  ]);
+
+  const instMap = new Map(installments.map((i) => [i.id, i.descripcion]));
+  const instFullMap = new Map(installments.map((i) => [i.id, i]));
+  const accMap = new Map(accounts.map((a) => [a.id, a.nombre]));
+  const cardCorteMap = new Map(cards.map((c) => [c.id, c.diaCorte]));
+  const cardNameMap = new Map(cards.map((c) => [c.id, c.nombre]));
+  const defaultCorte = cards[0]?.diaCorte ?? 15;
+
+  const items: ComputedReceivable[] = rawReceivables.map((rec) => {
+    // Si está vinculada a una compra a cuotas, tomamos el día de corte de su tarjeta
+    let diaCorte = defaultCorte;
+    let tarjetaId: string | null = null;
+    let tarjetaNombre: string | null = null;
+    if (rec.compraAsociadaId) {
+      const linkedInst = instFullMap.get(rec.compraAsociadaId);
+      if (linkedInst) {
+        tarjetaId = linkedInst.tarjetaId ?? null;
+        if (tarjetaId) {
+          tarjetaNombre = cardNameMap.get(tarjetaId) ?? null;
+          if (cardCorteMap.has(tarjetaId)) {
+            diaCorte = cardCorteMap.get(tarjetaId)!;
+          }
+        }
+      }
+    }
+
+    // Usar cálculo bancario idéntico a las compras a cuotas
+    const sched = buildBankSchedule(
+      rec.montoCobrar,
+      rec.cuotasAcordadas,
+      rec.tasaEfectivaAnual,
+      rec.fechaPrestamo,
+      diaCorte,
+    );
+
+    const paymentsWithAccount = (rec.payments ?? []).map((p) => ({
+      ...p,
+      cuentaNombre: accMap.get(p.cuentaId) ?? "Cuenta",
+    }));
+
+    const totalAbonado = paymentsWithAccount.reduce(
+      (sum, p) => sum + p.monto,
+      0,
+    );
+
+    // Saldo real de capital: si paga antes, amortiza directamente al capital
+    const saldoCapitalPendiente = Math.max(0, rec.montoCobrar - totalAbonado);
+
+    // Determinar la cuota actual aproximada según los abonos realizados
+    // Cada cuota base tiene su capital fijo
+    const capitalPorCuota = rec.montoCobrar / Math.max(1, rec.cuotasAcordadas);
+    const cuotasAbonadasAprox = Math.floor(totalAbonado / Math.max(1, capitalPorCuota));
+    const idxCuotaActual = Math.min(
+      sched.plan.length - 1,
+      Math.max(0, cuotasAbonadasAprox),
+    );
+    const planActual = sched.plan[idxCuotaActual] ?? null;
+
+    // Cuota sugerida del mes actual (capital fijo + interés sobre el saldo de este mes)
+    const cuotaCalculada = planActual ? planActual.cuota : 0;
+    const capitalCuotaActual = planActual ? planActual.capital : 0;
+    const interesCuotaActual = planActual ? planActual.interes : 0;
+    const diasCuotaActual = planActual ? planActual.dias : 30;
+
+    // El saldo pendiente a liquidar hoy es el saldo de capital restante
+    // (si paga anticipado, no se le cobran intereses no causados de meses futuros)
+    const saldoPendiente = saldoCapitalPendiente;
+
+    const totalACobrarConInteres = rec.montoCobrar + sched.totalIntereses;
+
+    const porcentajePagado =
+      rec.montoCobrar > 0
+        ? Math.min(100, Math.round((totalAbonado / rec.montoCobrar) * 100))
+        : 100;
+
+    // Determinar si ya pasó la fecha de corte para mostrar en Inicio
+    const now = new Date();
+    const tzParts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Bogota",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now);
+    const todayY = Number(
+      tzParts.find((p) => p.type === "year")?.value ?? now.getFullYear(),
+    );
+    const todayM = Number(
+      tzParts.find((p) => p.type === "month")?.value ?? now.getMonth() + 1,
+    );
+    const todayD = Number(
+      tzParts.find((p) => p.type === "day")?.value ?? now.getDate(),
+    );
+    const todayISO = `${todayY}-${String(todayM).padStart(2, "0")}-${String(todayD).padStart(2, "0")}`;
+
+    const buildCorteISO = (y: number, m: number, dCorte: number): string => {
+      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const clamped = Math.min(Math.max(1, dCorte), lastDay);
+      return `${y}-${String(m).padStart(2, "0")}-${String(clamped).padStart(2, "0")}`;
+    };
+
+    const corteMesActual = buildCorteISO(todayY, todayM, diaCorte);
+    const prevY = todayM === 1 ? todayY - 1 : todayY;
+    const prevM = todayM === 1 ? 12 : todayM - 1;
+    const corteMesAnterior = buildCorteISO(prevY, prevM, diaCorte);
+
+    const primeraFechaCorte = sched.plan[0]?.fechaCorte ?? null;
+    let fechaCorteCicloActivo: string | null = primeraFechaCorte;
+    let listoParaCobrarEnInicio = false;
+
+    if (saldoPendiente > 0) {
+      if (primeraFechaCorte && todayISO < primeraFechaCorte) {
+        // Aún no ha pasado la primera fecha de corte de la tarjeta para esta compra
+        fechaCorteCicloActivo = primeraFechaCorte;
+        listoParaCobrarEnInicio = false;
+      } else if (todayISO >= corteMesActual) {
+        // Ya pasó la fecha de corte de este mes
+        fechaCorteCicloActivo = corteMesActual;
+        const pagadoEsteCiclo = paymentsWithAccount.some(
+          (p) => p.fecha >= corteMesActual,
+        );
+        listoParaCobrarEnInicio = !pagadoEsteCiclo;
+      } else {
+        // Aún no pasa el corte de este mes; solo se muestra si quedó pendiente del corte anterior
+        fechaCorteCicloActivo = corteMesAnterior;
+        const aplicabaCorteAnterior =
+          !primeraFechaCorte || primeraFechaCorte <= corteMesAnterior;
+        const pagadoCicloAnterior = paymentsWithAccount.some(
+          (p) => p.fecha >= corteMesAnterior,
+        );
+        listoParaCobrarEnInicio = aplicabaCorteAnterior && !pagadoCicloAnterior;
+      }
+    }
+
+    return {
+      ...rec,
+      payments: paymentsWithAccount,
+      compraAsociadaDescripcion: rec.compraAsociadaId
+        ? (instMap.get(rec.compraAsociadaId) ?? "Compra a cuotas")
+        : null,
+      tarjetaId,
+      tarjetaNombre,
+      diaCorte,
+      primeraFechaCorte,
+      fechaCorteCicloActivo,
+      listoParaCobrarEnInicio,
+      tasaMensualPct: sched.tasaMensualPct,
+      cuotaSugeridaAmigo: cuotaCalculada,
+      capitalPrestado: rec.montoCobrar,
+      saldoCapitalPendiente,
+      cuotaActualNumero: idxCuotaActual + 1,
+      capitalCuotaActual,
+      interesCuotaActual,
+      diasCuotaActual,
+      totalACobrarConInteres,
+      totalAbonado,
+      saldoPendiente,
+      porcentajePagado,
+      saldada: saldoPendiente <= 0,
+    };
+  });
+
+  // Agrupar saldo por cada amigo
+  const friendMap = new Map<string, FriendReceivableSummary>();
+  for (const item of items) {
+    const key = item.amigo.trim();
+    const existing = friendMap.get(key) ?? {
+      amigo: key,
+      totalPrestadoCapital: 0,
+      totalPrestadoConInteres: 0,
+      totalAbonado: 0,
+      saldoPendiente: 0,
+      saldoCapitalPendiente: 0,
+      cuotaMensualEstimada: 0,
+      comprasActivasCount: 0,
+    };
+    existing.totalPrestadoCapital += item.capitalPrestado;
+    existing.totalPrestadoConInteres += item.totalACobrarConInteres;
+    existing.totalAbonado += item.totalAbonado;
+    existing.saldoPendiente += item.saldoPendiente;
+    existing.saldoCapitalPendiente += item.saldoCapitalPendiente;
+    if (!item.saldada) {
+      existing.cuotaMensualEstimada += item.cuotaSugeridaAmigo;
+      existing.comprasActivasCount += 1;
+    }
+    friendMap.set(key, existing);
+  }
+
+  const amigos = Array.from(friendMap.values()).sort(
+    (a, b) => b.saldoPendiente - a.saldoPendiente,
+  );
+
+  const totalGeneralPorCobrar = items.reduce(
+    (sum, i) => sum + i.saldoPendiente,
+    0,
+  );
+  const totalGeneralAbonado = items.reduce((sum, i) => sum + i.totalAbonado, 0);
+
+  return {
+    totalGeneralPorCobrar,
+    totalGeneralAbonado,
+    amigos,
+    items,
+  };
+}
+
+// ==========================================
+// CÁLCULO DINÁMICO DE SALDOS (NUNCA SE GUARDAN FIJOS)
+// ==========================================
+
+export interface ComputedAccountBalance extends Account {
+  saldoActual: number;
+  saldoEnBolsillos: number;
+  saldoTotalConBolsillos: number;
+  totalIngresos: number;
+  totalSalidas: number;
+  salidasMesActual: number;
+  tope4x1000Efectivo: number;
+  disponibleSin4x1000: number;
+  excedente4x1000Mes: number;
+  impuesto4x1000EstimadoMes: number;
+}
+
+export interface ComputedPocketBalance extends Pocket {
+  saldoActual: number;
+  cuentaNombre?: string;
+}
+
+export interface ComputedCardUsage extends Card {
+  gastoAcumulado: number;
+  cupoDisponible: number;
+}
+
+export interface BalancesSummary {
+  storageMode: "firestore" | "local";
+  accounts: ComputedAccountBalance[];
+  pockets: ComputedPocketBalance[];
+  cards: ComputedCardUsage[];
+  totals: {
+    saldoTotalCuentas: number;
+    saldoTotalBolsillos: number;
+    ingresosMes: number;
+    gastosMes: number;
+    deudaTarjetas: number;
+  };
+}
+
+function getColombiaCurrentMonth(): string {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(now);
+  const y = parts.find((p) => p.type === "year")?.value ?? String(now.getFullYear());
+  const m =
+    parts.find((p) => p.type === "month")?.value ??
+    String(now.getMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+}
+
+export async function computeBalances(mes?: string): Promise<BalancesSummary> {
+  const [accounts, pockets, cards, transactions, installmentPurchases] =
+    await Promise.all([
+      listAccounts(),
+      listPockets(),
+      listCards(),
+      listTransactions(),
+      listInstallmentPurchases(),
+    ]);
+
+  const currentMonth = mes ?? getColombiaCurrentMonth();
+
+  const accMap = new Map<
+    string,
+    {
+      saldoActual: number;
+      totalIngresos: number;
+      totalSalidas: number;
+      salidasMesActual: number;
+    }
+  >();
+  for (const acc of accounts) {
+    const salidasPrevias =
+      acc.esBajoMonto &&
+      acc.mesSalidasPrevias4x1000 === currentMonth &&
+      acc.salidasPreviasMes4x1000
+        ? acc.salidasPreviasMes4x1000
+        : 0;
+    accMap.set(acc.id, {
+      saldoActual: acc.saldoInicial,
+      totalIngresos: 0,
+      totalSalidas: 0,
+      salidasMesActual: salidasPrevias,
+    });
+  }
+
+  const pocketMap = new Map<string, number>();
+  for (const p of pockets) {
+    pocketMap.set(p.id, p.saldoInicial);
+  }
+
+  const cardBaseDebtMap = new Map<string, number>();
+  const cardInstallmentsCapitalMap = new Map<string, number>();
+  const cardDirectNetTxMap = new Map<string, number>();
+
+  for (const c of cards) {
+    cardBaseDebtMap.set(c.id, c.deudaInicial ?? 0);
+    cardInstallmentsCapitalMap.set(c.id, 0);
+    cardDirectNetTxMap.set(c.id, 0);
+  }
+
+  // Capital pendiente de las compras a cuotas activas registradas en el sistema
+  for (const inst of installmentPurchases) {
+    if (cardInstallmentsCapitalMap.has(inst.tarjetaId)) {
+      const restantes = Math.max(0, inst.cuotas - inst.cuotasPagadas);
+      if (restantes > 0) {
+        const capitalPendiente = Math.round(
+          (inst.montoTotal / inst.cuotas) * restantes,
+        );
+        cardInstallmentsCapitalMap.set(
+          inst.tarjetaId,
+          cardInstallmentsCapitalMap.get(inst.tarjetaId)! + capitalPendiente,
+        );
+      }
+    }
+  }
+
+  // Buscar si hay cuenta de efectivo para sumar retiros cuando no se especificó cuentaDestinoId
+  const defaultCashAccount = accounts.find((a) => a.tipo === "efectivo");
+
+  let ingresosMes = 0;
+  let gastosMes = 0;
+
+  for (const tx of transactions) {
+    const isCurrentMonth = tx.fecha.startsWith(currentMonth);
+
+    if (tx.tipo === "ingreso") {
+      if (isCurrentMonth) ingresosMes += tx.monto;
+      if (tx.cuentaId && accMap.has(tx.cuentaId)) {
+        const entry = accMap.get(tx.cuentaId)!;
+        entry.saldoActual += tx.monto;
+        entry.totalIngresos += tx.monto;
+      }
+      if (tx.bolsilloId && pocketMap.has(tx.bolsilloId)) {
+        pocketMap.set(tx.bolsilloId, pocketMap.get(tx.bolsilloId)! + tx.monto);
+      }
+    } else if (tx.tipo === "gasto") {
+      if (isCurrentMonth) gastosMes += tx.monto;
+      if (tx.cuentaId && accMap.has(tx.cuentaId)) {
+        const entry = accMap.get(tx.cuentaId)!;
+        entry.saldoActual -= tx.monto;
+        entry.totalSalidas += tx.monto;
+        if (isCurrentMonth && tx.categoria !== "impuesto_4x1000") {
+          entry.salidasMesActual += tx.monto;
+        }
+      }
+      // Movimientos posteriores sobre la tarjeta: compras nuevas suman y pagos a la tarjeta restan.
+      // Si la compra ya estaba incluida en la deuda inicial de $23.180.016 (yaIncluidoEnDeudaInicial: true),
+      // no vuelve a restar cupo disponible.
+      if (tx.tarjetaId && cardDirectNetTxMap.has(tx.tarjetaId)) {
+        if (tx.categoria === "pago_tarjeta") {
+          cardDirectNetTxMap.set(
+            tx.tarjetaId,
+            cardDirectNetTxMap.get(tx.tarjetaId)! - tx.monto,
+          );
+        } else if (!tx.yaIncluidoEnDeudaInicial) {
+          cardDirectNetTxMap.set(
+            tx.tarjetaId,
+            cardDirectNetTxMap.get(tx.tarjetaId)! + tx.monto,
+          );
+        }
+      }
+      if (tx.bolsilloId && pocketMap.has(tx.bolsilloId)) {
+        pocketMap.set(tx.bolsilloId, pocketMap.get(tx.bolsilloId)! - tx.monto);
+      }
+    } else if (tx.tipo === "transferencia") {
+      if (tx.cuentaId && accMap.has(tx.cuentaId)) {
+        const origin = accMap.get(tx.cuentaId)!;
+        origin.saldoActual -= tx.monto;
+        origin.totalSalidas += tx.monto;
+        if (isCurrentMonth) origin.salidasMesActual += tx.monto;
+      }
+      if (tx.cuentaDestinoId && accMap.has(tx.cuentaDestinoId)) {
+        const dest = accMap.get(tx.cuentaDestinoId)!;
+        dest.saldoActual += tx.monto;
+        dest.totalIngresos += tx.monto;
+      }
+      if (tx.bolsilloId && pocketMap.has(tx.bolsilloId)) {
+        pocketMap.set(tx.bolsilloId, pocketMap.get(tx.bolsilloId)! + tx.monto);
+      }
+    } else if (tx.tipo === "retiro") {
+      if (tx.cuentaId && accMap.has(tx.cuentaId)) {
+        const origin = accMap.get(tx.cuentaId)!;
+        origin.saldoActual -= tx.monto;
+        origin.totalSalidas += tx.monto;
+        if (isCurrentMonth) origin.salidasMesActual += tx.monto;
+      }
+      const targetCashId = tx.cuentaDestinoId ?? defaultCashAccount?.id;
+      if (targetCashId && accMap.has(targetCashId)) {
+        const cashAcc = accMap.get(targetCashId)!;
+        cashAcc.saldoActual += tx.monto;
+        cashAcc.totalIngresos += tx.monto;
+      }
+    }
+  }
+
+  const accountNameMap = new Map<string, string>();
+  for (const acc of accounts) {
+    accountNameMap.set(acc.id, acc.nombre);
+  }
+
+  const computedPockets: ComputedPocketBalance[] = pockets.map((p) => ({
+    ...p,
+    saldoActual: pocketMap.get(p.id) ?? p.saldoInicial,
+    cuentaNombre: accountNameMap.get(p.cuentaId) ?? "Cuenta asociada",
+  }));
+
+  const computedAccounts: ComputedAccountBalance[] = accounts.map((acc) => {
+    const stats = accMap.get(acc.id)!;
+    const saldoEnBolsillos = computedPockets
+      .filter((p) => p.cuentaId === acc.id)
+      .reduce((sum, p) => sum + p.saldoActual, 0);
+    const esBajoMonto = Boolean(acc.esBajoMonto);
+    const tope4x1000Efectivo = esBajoMonto
+      ? (acc.tope4x1000Mensual ?? TOPE_BAJO_MONTO_4X1000_2026)
+      : 0;
+    const disponibleSin4x1000 = esBajoMonto
+      ? Math.max(0, tope4x1000Efectivo - stats.salidasMesActual)
+      : 0;
+    const excedente4x1000Mes = esBajoMonto
+      ? Math.max(0, stats.salidasMesActual - tope4x1000Efectivo)
+      : 0;
+    const impuesto4x1000EstimadoMes = Math.round(excedente4x1000Mes * 0.004);
+    return {
+      ...acc,
+      esBajoMonto,
+      saldoActual: stats.saldoActual,
+      saldoEnBolsillos,
+      saldoTotalConBolsillos: stats.saldoActual + saldoEnBolsillos,
+      totalIngresos: stats.totalIngresos,
+      totalSalidas: stats.totalSalidas,
+      salidasMesActual: stats.salidasMesActual,
+      tope4x1000Efectivo,
+      disponibleSin4x1000,
+      excedente4x1000Mes,
+      impuesto4x1000EstimadoMes,
+    };
+  });
+
+  const computedCards: ComputedCardUsage[] = cards.map((c) => {
+    const baseDebt = cardBaseDebtMap.get(c.id) ?? 0;
+    const installmentsCapital = cardInstallmentsCapitalMap.get(c.id) ?? 0;
+    const netTx = cardDirectNetTxMap.get(c.id) ?? 0;
+    // Si ya tienes un saldo base del extracto (baseDebt > 0), ese valor YA incluye tus compras
+    // anteriores; los gastos/cuotas nuevos y los abonos ya vienen reflejados en netTx.
+    // Usar Math.max(baseDebt, installmentsCapital) duplicaba las compras a cuotas nuevas que
+    // también se guardan como transacción.
+    const gastoAcumulado =
+      baseDebt > 0
+        ? Math.max(0, baseDebt + netTx)
+        : Math.max(0, Math.max(installmentsCapital, netTx));
+    return {
+      ...c,
+      gastoAcumulado,
+      cupoDisponible: Math.max(0, c.cupo - gastoAcumulado),
+    };
+  });
+
+  const saldoTotalCuentas = computedAccounts.reduce(
+    (sum, a) => sum + a.saldoActual,
+    0,
+  );
+  const saldoTotalBolsillos = computedPockets.reduce(
+    (sum, p) => sum + p.saldoActual,
+    0,
+  );
+  const deudaTarjetas = computedCards.reduce(
+    (sum, c) => sum + c.gastoAcumulado,
+    0,
+  );
+
+  return {
+    storageMode: firebaseConfigured() ? "firestore" : "local",
+    accounts: computedAccounts,
+    pockets: computedPockets,
+    cards: computedCards,
+    totals: {
+      saldoTotalCuentas,
+      saldoTotalBolsillos,
+      ingresosMes,
+      gastosMes,
+      deudaTarjetas,
+    },
+  };
+}
