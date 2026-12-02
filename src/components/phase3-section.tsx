@@ -13,6 +13,7 @@ import {
   Eye,
   HandCoins,
   History,
+  Landmark,
   Layers,
   Pencil,
   Plus,
@@ -131,6 +132,23 @@ export function Phase3Section({
   const [detailItem, setDetailItem] =
     React.useState<ComputedInstallmentPurchase | null>(null);
 
+  // Modal de Abono Extraordinario a Capital (Reducción de cuota)
+  const [prepayTarget, setPrepayTarget] =
+    React.useState<ComputedInstallmentPurchase | null>(null);
+  const [prepayForm, setPrepayForm] = React.useState<{
+    cuentaId: string;
+    monto: number | "";
+    fecha: string;
+    nota: string;
+  }>({
+    cuentaId: "",
+    monto: "",
+    fecha: getTodayISO(),
+    nota: "",
+  });
+  const [prepaySaving, setPrepaySaving] = React.useState(false);
+  const [prepayError, setPrepayError] = React.useState<string | null>(null);
+
   // Modal de Compra a Cuotas
   const [instModalOpen, setInstModalOpen] = React.useState(false);
   const [initialInstForm, setInitialInstForm] =
@@ -235,6 +253,167 @@ export function Phase3Section({
     }));
     return [...cards, ...accounts];
   }, [balances]);
+
+  const prepayAccountOptions = React.useMemo<SelectOption[]>(() => {
+    if (!balances) return [];
+    const montoNum = Number(prepayForm.monto || 0);
+    return balances.accounts
+      .filter((a) => a.tipo !== "efectivo")
+      .map((a) => {
+        const insufficient = montoNum > 0 && a.saldoActual < montoNum;
+        return {
+          value: a.id,
+          label: a.nombre,
+          description: insufficient
+            ? `Saldo insuficiente ($ ${formatWithThousandsDots(a.saldoActual)})`
+            : `Disponible: $ ${formatWithThousandsDots(a.saldoActual)}`,
+          badge: insufficient ? "Insuficiente" : "Cuenta",
+          icon: <Landmark className="h-4 w-4" />,
+          disabled: insufficient,
+        };
+      });
+  }, [balances, prepayForm.monto]);
+
+  const prepayLivePreview = React.useMemo(() => {
+    if (!prepayTarget) return null;
+    const montoNum = Number(prepayForm.monto || 0);
+    const saldoAntes = prepayTarget.saldoCapitalEstimado;
+    const cuotaAntes = prepayTarget.cuotaMensualEfectiva;
+    const mesesRestantes = prepayTarget.cuotasRestantes;
+    if (montoNum <= 0 || saldoAntes <= 0) {
+      return {
+        saldoAntes,
+        saldoDespues: saldoAntes,
+        cuotaAntes,
+        cuotaDespues: cuotaAntes,
+        ahorroMensual: 0,
+        mesesRestantes,
+        liquidaTotal: false,
+      };
+    }
+    const abonoValido = Math.min(montoNum, saldoAntes);
+    const saldoDespues = Math.max(0, saldoAntes - abonoValido);
+    if (saldoDespues <= 0) {
+      return {
+        saldoAntes,
+        saldoDespues: 0,
+        cuotaAntes,
+        cuotaDespues: 0,
+        ahorroMensual: cuotaAntes,
+        mesesRestantes: 0,
+        liquidaTotal: true,
+      };
+    }
+    const cardObj = balances?.cards.find((c) => c.id === prepayTarget.tarjetaId);
+    const comision =
+      prepayTarget.esAvance || prepayTarget.costoAvance != null
+        ? (prepayTarget.costoAvance ?? cardObj?.costoAvance ?? 0)
+        : 0;
+    const nextSchedule = buildBankSchedule(
+      prepayTarget.montoTotal,
+      prepayTarget.cuotas,
+      prepayTarget.tasaEfectivaAnual,
+      prepayTarget.fechaCompra,
+      cardObj?.diaCorte ?? null,
+      comision,
+      [
+        ...(prepayTarget.abonosCapital ?? []),
+        { monto: abonoValido, cuotaDespuesDe: prepayTarget.cuotasPagadas },
+      ],
+    );
+    const nextRow =
+      nextSchedule.plan[
+        Math.min(prepayTarget.cuotasPagadas, Math.max(0, nextSchedule.plan.length - 1))
+      ];
+    const cuotaDespues = nextRow?.cuota ?? 0;
+    return {
+      saldoAntes,
+      saldoDespues,
+      cuotaAntes,
+      cuotaDespues,
+      ahorroMensual: Math.max(0, cuotaAntes - cuotaDespues),
+      mesesRestantes,
+      liquidaTotal: false,
+    };
+  }, [prepayTarget, prepayForm.monto, balances]);
+
+  function openPrepayModal(item: ComputedInstallmentPurchase) {
+    setPrepayError(null);
+    const bankAccs = (balances?.accounts ?? []).filter((a) => a.tipo !== "efectivo");
+    setPrepayTarget(item);
+    setPrepayForm({
+      cuentaId: bankAccs[0]?.id ?? "",
+      monto: "",
+      fecha: getTodayISO(),
+      nota: "",
+    });
+  }
+
+  async function handleSavePrepay(e: React.FormEvent) {
+    e.preventDefault();
+    if (!prepayTarget || prepaySaving) return;
+
+    const montoNum = Number(prepayForm.monto || 0);
+    if (!prepayForm.cuentaId) {
+      setPrepayError("Selecciona la cuenta bancaria desde donde realizas el abono.");
+      return;
+    }
+    if (montoNum <= 0) {
+      setPrepayError("Ingresa un valor de abono a capital mayor a 0.");
+      return;
+    }
+    if (montoNum > prepayTarget.saldoCapitalEstimado) {
+      setPrepayError(
+        `El abono supera el saldo capital pendiente ($ ${formatWithThousandsDots(prepayTarget.saldoCapitalEstimado)}).`,
+      );
+      return;
+    }
+    const chosenAcc = balances?.accounts.find((a) => a.id === prepayForm.cuentaId);
+    if (chosenAcc && chosenAcc.saldoActual < montoNum) {
+      setPrepayError(
+        `Saldo insuficiente en ${chosenAcc.nombre} (disponible: $ ${formatWithThousandsDots(chosenAcc.saldoActual)}).`,
+      );
+      return;
+    }
+
+    setPrepaySaving(true);
+    setPrepayError(null);
+    showToast("saving", "Aplicando abono a capital...");
+
+    try {
+      const res = await fetch(`/api/installments/${prepayTarget.id}/prepay`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cuentaId: prepayForm.cuentaId,
+          monto: montoNum,
+          fecha: prepayForm.fecha,
+          nota: prepayForm.nota.trim() || null,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        const msg = err?.error ?? "No se pudo aplicar el abono a capital";
+        setPrepayError(msg);
+        showToast("error", msg);
+        return;
+      }
+
+      const desc = prepayTarget.descripcion;
+      setPrepayTarget(null);
+      showToast(
+        "saved",
+        `¡Abono a capital de $ ${formatWithThousandsDots(montoNum)} aplicado a ${desc}!`,
+      );
+      await Promise.all([loadPhase3Data(), onDataChange()]);
+    } catch {
+      setPrepayError("Error de conexión al registrar el abono a capital.");
+      showToast("error", "Error de conexión");
+    } finally {
+      setPrepaySaving(false);
+    }
+  }
 
   const isInstFormDirty = React.useMemo(() => {
     return (
@@ -839,7 +1018,12 @@ export function Phase3Section({
                           </td>
 
                           <td className="px-4 py-3.5 font-mono text-right text-muted-foreground whitespace-nowrap">
-                            $ {formatWithThousandsDots(item.saldoCapitalEstimado)}
+                            <span>$ {formatWithThousandsDots(item.saldoCapitalEstimado)}</span>
+                            {item.totalAbonadoCapital > 0 && (
+                              <p className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                -$ {formatWithThousandsDots(item.totalAbonadoCapital)} capital
+                              </p>
+                            )}
                           </td>
 
                           <td
@@ -847,6 +1031,17 @@ export function Phase3Section({
                             onClick={(e) => e.stopPropagation()}
                           >
                             <div className="flex items-center justify-center gap-1">
+                              {item.activa && (
+                                <button
+                                  type="button"
+                                  onClick={() => openPrepayModal(item)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300 cursor-pointer"
+                                  title="Abonar a capital (reducción de cuota)"
+                                >
+                                  <HandCoins className="h-3.5 w-3.5" />
+                                  <span>Abonar</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => setDetailItem(item)}
@@ -1027,6 +1222,33 @@ export function Phase3Section({
               </div>
             </div>
 
+            {/* Historial de Abonos Extraordinarios a Capital */}
+            {detailItem.abonosCapital && detailItem.abonosCapital.length > 0 && (
+              <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                  <HandCoins className="h-3.5 w-3.5" />
+                  Abonos a capital realizados ({detailItem.abonosCapital.length}) · Reducción de cuota
+                </p>
+                <div className="space-y-1.5">
+                  {detailItem.abonosCapital.map((ab) => (
+                    <div
+                      key={ab.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card/80 px-3 py-1.5 border border-border/60 text-[11px]"
+                    >
+                      <span className="text-muted-foreground">
+                        <strong className="text-foreground">{ab.fecha}</strong> · después de cuota {ab.cuotaDespuesDe}
+                        {ab.cuentaNombre ? ` · desde ${ab.cuentaNombre}` : ""}
+                        {ab.nota ? ` · ${ab.nota}` : ""}
+                      </span>
+                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                        -$ {formatWithThousandsDots(ab.monto)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Plan de cuotas bancario */}
             <div>
               <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -1058,6 +1280,11 @@ export function Phase3Section({
                         >
                           <td className="px-3 py-2 font-mono">
                             {row.numero} {isPast && "✓"} {isCurrent && "👉"}
+                            {row.abonoCapitalPrevio ? (
+                              <span className="ml-1 rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-300">
+                                -${formatWithThousandsDots(row.abonoCapitalPrevio)}
+                              </span>
+                            ) : null}
                           </td>
                           <td className="px-3 py-2">{row.fechaCorte}</td>
                           <td className="px-3 py-2 font-mono text-right">
@@ -1080,7 +1307,20 @@ export function Phase3Section({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-border">
+              {detailItem.activa && (
+                <Button
+                  size="sm"
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white"
+                  onClick={() => {
+                    const it = detailItem;
+                    setDetailItem(null);
+                    openPrepayModal(it);
+                  }}
+                >
+                  <HandCoins className="h-3.5 w-3.5" /> Abonar a capital
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -1465,6 +1705,252 @@ export function Phase3Section({
           </div>
         </form>
       </Modal>
+
+      {/* =====================================================================
+          MODAL ABONO EXTRAORDINARIO A CAPITAL (REDUCCIÓN DE CUOTA)
+         ===================================================================== */}
+      {prepayTarget && (
+        <Modal
+          open={Boolean(prepayTarget)}
+          onClose={() => setPrepayTarget(null)}
+          isDirty={Boolean(prepayForm.monto)}
+          size="md"
+          icon={<HandCoins className="h-5 w-5 text-emerald-500" />}
+          title="Abonar a capital de compra"
+          description={`${prepayTarget.descripcion} · ${prepayTarget.tarjetaNombre}`}
+        >
+          <form onSubmit={handleSavePrepay} className="space-y-4">
+            {/* Resumen actual de la compra */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-2xl border border-border bg-muted/40 p-3 text-xs">
+              <div>
+                <span className="text-muted-foreground">Saldo capital pendiente:</span>
+                <p className="mt-0.5 font-mono text-sm font-bold text-foreground">
+                  $ {formatWithThousandsDots(prepayTarget.saldoCapitalEstimado)}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPrepayForm((prev) => ({
+                      ...prev,
+                      monto: prepayTarget.saldoCapitalEstimado,
+                    }))
+                  }
+                  className="mt-1 text-[11px] font-semibold text-emerald-600 hover:underline cursor-pointer"
+                >
+                  Liquidar saldo total
+                </button>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Progreso actual:</span>
+                <p className="mt-0.5 font-mono text-sm font-bold text-foreground">
+                  {prepayTarget.cuotasPagadas} / {prepayTarget.cuotas} pagas
+                </p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  Quedan <strong>{prepayTarget.cuotasRestantes} meses</strong> (reducción de cuota)
+                </p>
+              </div>
+            </div>
+
+            {/* Aviso si aún tiene 0 cuotas pagadas: recordar que el abono a capital va después de pagar la cuota */}
+            {prepayTarget.cuotasPagadas === 0 ? (
+              <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-2">
+                <p className="leading-snug">
+                  <strong>Recuerda:</strong> el abono a capital se realiza <strong>después de pagar la cuota del mes</strong>. Esta compra aparece con <strong>0 cuotas pagadas</strong>.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 rounded-xl border-amber-500/40 bg-card text-[11px] font-bold text-amber-700 dark:text-amber-300"
+                  onClick={async () => {
+                    await handleAdvancePaidInstallment(prepayTarget);
+                    // Actualizar el target localmente para que refleje 1 cuota pagada
+                    const cardObj = balances?.cards.find(
+                      (c) => c.id === prepayTarget.tarjetaId,
+                    );
+                    const comision =
+                      prepayTarget.esAvance || prepayTarget.costoAvance != null
+                        ? (prepayTarget.costoAvance ?? cardObj?.costoAvance ?? 0)
+                        : 0;
+                    const sched = buildBankSchedule(
+                      prepayTarget.montoTotal,
+                      prepayTarget.cuotas,
+                      prepayTarget.tasaEfectivaAnual,
+                      prepayTarget.fechaCompra,
+                      cardObj?.diaCorte ?? null,
+                      comision,
+                      prepayTarget.abonosCapital,
+                    );
+                    const nextPaid = Math.min(
+                      prepayTarget.cuotas,
+                      prepayTarget.cuotasPagadas + 1,
+                    );
+                    const nextSaldo =
+                      sched.plan[nextPaid - 1]?.saldo ?? prepayTarget.saldoCapitalEstimado;
+                    const nextCuota =
+                      sched.plan[Math.min(nextPaid, sched.plan.length - 1)]?.cuota ?? 0;
+                    setPrepayTarget((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            cuotasPagadas: nextPaid,
+                            cuotasRestantes: Math.max(0, prev.cuotas - nextPaid),
+                            saldoCapitalEstimado: nextSaldo,
+                            cuotaMensualEfectiva: nextCuota,
+                          }
+                        : null,
+                    );
+                  }}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                  Marcar cuota 1 como pagada primero
+                </Button>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-200">
+                ✓ Aplicado después de la cuota <strong>{prepayTarget.cuotasPagadas}/{prepayTarget.cuotas}</strong>. Se mantienen los <strong>{prepayTarget.cuotasRestantes} meses</strong> y baja el valor de tu cuota mensual.
+              </div>
+            )}
+
+            {/* Monto y Fecha */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Monto a abonar a capital *
+                </label>
+                <CurrencyInput
+                  value={prepayForm.monto}
+                  onChange={(val) =>
+                    setPrepayForm((prev) => ({ ...prev, monto: val }))
+                  }
+                  placeholder="1.000.000"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Fecha del abono *
+                </label>
+                <DatePicker
+                  value={prepayForm.fecha}
+                  onChange={(val) =>
+                    setPrepayForm((prev) => ({ ...prev, fecha: val }))
+                  }
+                />
+              </div>
+            </div>
+
+            {/* Cuenta bancaria de origen */}
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-foreground">
+                ¿Desde qué cuenta bancaria sale el dinero? *
+              </label>
+              <SearchableSelect
+                options={prepayAccountOptions}
+                value={prepayForm.cuentaId}
+                onChange={(val) =>
+                  setPrepayForm((prev) => ({ ...prev, cuentaId: val }))
+                }
+                placeholder="Selecciona tu cuenta bancaria..."
+                searchPlaceholder="Buscar Davivienda, Nequi..."
+              />
+            </div>
+
+            {/* Aviso 4x1000 si la cuenta es bajo monto */}
+            {(() => {
+              const acc = balances?.accounts.find((a) => a.id === prepayForm.cuentaId);
+              const montoNum = Number(prepayForm.monto || 0);
+              if (!acc?.esBajoMonto || montoNum <= 0) return null;
+              const projectedOut = acc.salidasMesActual + montoNum;
+              const willTrigger = projectedOut > acc.tope4x1000Efectivo;
+              if (!willTrigger) return null;
+              const taxable =
+                acc.salidasMesActual >= acc.tope4x1000Efectivo
+                  ? montoNum
+                  : projectedOut - acc.tope4x1000Efectivo;
+              const estTax = Math.round(taxable * 0.004);
+              return (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+                  ⚠️ <strong>4x1000 ({acc.nombre}):</strong> este abono supera tu tope mensual exento y generaría aprox. <strong>$ {formatWithThousandsDots(estTax)}</strong> de 4x1000.
+                </div>
+              );
+            })()}
+
+            {/* Vista previa en vivo del impacto (Antes → Después) */}
+            {prepayLivePreview && Number(prepayForm.monto || 0) > 0 && (
+              <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs space-y-1.5">
+                <p className="font-bold text-indigo-800 dark:text-indigo-200 flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Simulación de reducción de cuota
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <div className="rounded-xl bg-card/80 p-2 border border-border/60">
+                    <span className="text-[10px] text-muted-foreground">Nuevo saldo capital:</span>
+                    <p className="font-mono font-bold text-foreground">
+                      $ {formatWithThousandsDots(prepayLivePreview.saldoDespues)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-card/80 p-2 border border-border/60">
+                    <span className="text-[10px] text-muted-foreground">
+                      {prepayLivePreview.liquidaTotal
+                        ? "Compra saldada:"
+                        : `Nueva cuota (${prepayLivePreview.mesesRestantes} meses):`}
+                    </span>
+                    <p className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      $ {formatWithThousandsDots(prepayLivePreview.cuotaDespues)}
+                      {prepayLivePreview.ahorroMensual > 0 && !prepayLivePreview.liquidaTotal && (
+                        <span className="ml-1 text-[10px] font-semibold">
+                          (-$ {formatWithThousandsDots(prepayLivePreview.ahorroMensual)}/mes)
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-[11px] text-indigo-700 dark:text-indigo-300">
+                  💳 Se descontará <strong>$ {formatWithThousandsDots(Number(prepayForm.monto))}</strong> de tu cuenta bancaria y se sumará ese mismo valor al <strong>cupo disponible</strong> de {prepayTarget.tarjetaNombre}.
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-foreground">
+                Nota (opcional)
+              </label>
+              <Input
+                value={prepayForm.nota}
+                onChange={(e) =>
+                  setPrepayForm((prev) => ({ ...prev, nota: e.target.value }))
+                }
+                placeholder="Ej. Abono extra prima / reducción de cuota..."
+              />
+            </div>
+
+            {prepayError && (
+              <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400">
+                {prepayError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setPrepayTarget(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={prepaySaving}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white"
+              >
+                {prepaySaving ? "Aplicando..." : "Confirmar abono a capital"}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       <ConfirmDeleteModal
         open={Boolean(deleteDialog?.open)}

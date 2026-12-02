@@ -205,11 +205,24 @@ export const installmentPurchaseSchema = z
     }
   });
 
+export interface InstallmentCapitalPayment {
+  id: string;
+  fecha: string;
+  monto: number;
+  cuentaId: string;
+  cuentaNombre?: string | null;
+  cuotaDespuesDe: number;
+  transactionId?: string | null;
+  nota?: string | null;
+  createdAt: string;
+}
+
 export type InstallmentPurchaseInput = z.infer<
   typeof installmentPurchaseSchema
 >;
 export interface InstallmentPurchase extends InstallmentPurchaseInput {
   id: string;
+  abonosCapital?: InstallmentCapitalPayment[];
   createdAt: string;
 }
 
@@ -298,6 +311,7 @@ export interface ComputedInstallmentPurchase extends InstallmentPurchase {
   fechaCorteCuotaActual: string | null;
   comisionAvanceCuotaActual: number;
   totalInteresesEstimado: number;
+  totalAbonadoCapital: number;
   plan: BankScheduleRow[];
 }
 
@@ -980,25 +994,69 @@ export async function deleteTransaction(
 
   if (!deletedTx) return true;
 
-  // 1. Si era un abono/pago a tarjeta de crédito, restaurar el pago mínimo pendiente
+  // 1. Si era un abono/pago a tarjeta de crédito:
+  //    - Si correspondía a un abono extraordinario a capital de una compra a cuotas, revertirlo en esa compra (sin tocar pagoMinimoMes).
+  //    - Si era un abono normal al extracto, restaurar el pago mínimo pendiente.
   if (deletedTx.categoria === "pago_tarjeta" && deletedTx.tarjetaId) {
+    let wasCapitalPrepayment = false;
     try {
-      const cards = await listCards();
-      const card = cards.find((c) => c.id === deletedTx!.tarjetaId);
-      if (card && card.pagoMinimoMes !== null && card.pagoMinimoMes !== undefined) {
-        await updateCard(card.id, {
-          nombre: card.nombre,
-          cupo: card.cupo,
-          deudaInicial: card.deudaInicial ?? 0,
-          pagoMinimoMes: card.pagoMinimoMes + deletedTx.monto,
-          diaCorte: card.diaCorte,
-          diaPago: card.diaPago,
-          costoAvance: card.costoAvance ?? null,
-          ultimos4Digitos: card.ultimos4Digitos ?? null,
-        });
+      const purchases = await listInstallmentPurchases(deletedTx.tarjetaId);
+      for (const p of purchases) {
+        const abonos = p.abonosCapital ?? [];
+        const match = abonos.find((a) => a.transactionId === id);
+        if (match) {
+          wasCapitalPrepayment = true;
+          const remainingAbonos = abonos.filter((a) => a.transactionId !== id);
+          const restoredCuotasPagadas =
+            p.cuotasPagadas >= p.cuotas && match.cuotaDespuesDe < p.cuotas
+              ? match.cuotaDespuesDe
+              : p.cuotasPagadas;
+          if (firebaseConfigured()) {
+            await getDb()
+              .collection("installmentPurchases")
+              .doc(p.id)
+              .update({
+                abonosCapital: remainingAbonos,
+                cuotasPagadas: restoredCuotasPagadas,
+              });
+          } else {
+            const db = await readLocalDb();
+            const pIdx = db.installmentPurchases.findIndex((i) => i.id === p.id);
+            if (pIdx !== -1) {
+              db.installmentPurchases[pIdx] = {
+                ...db.installmentPurchases[pIdx],
+                abonosCapital: remainingAbonos,
+                cuotasPagadas: restoredCuotasPagadas,
+              };
+              await writeLocalDb(db);
+            }
+          }
+          break;
+        }
       }
     } catch {
       // No bloquear la eliminación del movimiento
+    }
+
+    if (!wasCapitalPrepayment) {
+      try {
+        const cards = await listCards();
+        const card = cards.find((c) => c.id === deletedTx!.tarjetaId);
+        if (card && card.pagoMinimoMes !== null && card.pagoMinimoMes !== undefined) {
+          await updateCard(card.id, {
+            nombre: card.nombre,
+            cupo: card.cupo,
+            deudaInicial: card.deudaInicial ?? 0,
+            pagoMinimoMes: card.pagoMinimoMes + deletedTx.monto,
+            diaCorte: card.diaCorte,
+            diaPago: card.diaPago,
+            costoAvance: card.costoAvance ?? null,
+            ultimos4Digitos: card.ultimos4Digitos ?? null,
+          });
+        }
+      } catch {
+        // No bloquear la eliminación del movimiento
+      }
     }
   }
 
@@ -1173,6 +1231,131 @@ export async function deleteInstallmentPurchase(id: string): Promise<boolean> {
   if (db.installmentPurchases.length === len) return false;
   await writeLocalDb(db);
   return true;
+}
+
+/**
+ * Registra un abono extraordinario a capital sobre una compra a cuotas específica:
+ * - Reduce el saldo de capital manteniendo los mismos meses restantes (reducción de cuota).
+ * - Descuenta el monto del saldo de la cuenta bancaria elegida (y cuenta para 4x1000 si es bajo monto).
+ * - Reduce la deuda total de la tarjeta de crédito y suma ese monto al cupo disponible.
+ * - NO altera pagoMinimoMes porque es un abono adicional a capital después de pagar la cuota.
+ */
+export async function addInstallmentCapitalPayment(
+  purchaseId: string,
+  input: {
+    cuentaId: string;
+    monto: number;
+    fecha: string;
+    nota?: string | null;
+  },
+): Promise<{
+  purchase: InstallmentPurchase;
+  payment: InstallmentCapitalPayment;
+  transaction: Transaction;
+} | null> {
+  const [purchases, cards, balances] = await Promise.all([
+    listInstallmentPurchases(),
+    listCards(),
+    computeBalances(),
+  ]);
+
+  const purchase = purchases.find((p) => p.id === purchaseId);
+  if (!purchase) return null;
+
+  const cardNameMap = new Map(cards.map((c) => [c.id, c.nombre]));
+  const cardCorteMap = new Map(cards.map((c) => [c.id, c.diaCorte]));
+  const cardCostoAvanceMap = new Map<string, number>();
+  for (const c of cards) {
+    if (c.costoAvance) cardCostoAvanceMap.set(c.id, c.costoAvance);
+  }
+
+  const enriched = enrichInstallmentPurchase(
+    purchase,
+    cardNameMap,
+    cardCorteMap,
+    cardCostoAvanceMap,
+  );
+
+  if (!enriched.activa || enriched.saldoCapitalEstimado <= 0) {
+    throw new Error("Esta compra ya no tiene saldo de capital pendiente.");
+  }
+
+  if (input.monto <= 0) {
+    throw new Error("El valor del abono a capital debe ser mayor a 0.");
+  }
+
+  if (input.monto > enriched.saldoCapitalEstimado) {
+    throw new Error(
+      `El abono ($ ${input.monto.toLocaleString("es-CO")}) supera el saldo de capital pendiente ($ ${enriched.saldoCapitalEstimado.toLocaleString("es-CO")}).`,
+    );
+  }
+
+  const originAcc = balances.accounts.find((a) => a.id === input.cuentaId);
+  if (!originAcc) {
+    throw new Error("La cuenta bancaria seleccionada no existe.");
+  }
+  if (originAcc.saldoActual < input.monto) {
+    throw new Error(
+      `Saldo insuficiente en ${originAcc.nombre} (disponible: $ ${originAcc.saldoActual.toLocaleString("es-CO")}).`,
+    );
+  }
+
+  const txNota = `Abono a capital: ${purchase.descripcion}${
+    input.nota?.trim() ? ` — ${input.nota.trim()}` : ""
+  }`;
+
+  // 1. Crear movimiento pago_tarjeta: descuenta de la cuenta bancaria y libera cupo en la tarjeta
+  const transaction = await createTransaction({
+    tipo: "gasto",
+    monto: input.monto,
+    fecha: input.fecha,
+    cuentaId: input.cuentaId,
+    cuentaDestinoId: null,
+    tarjetaId: purchase.tarjetaId,
+    bolsilloId: null,
+    categoria: "pago_tarjeta",
+    nota: txNota,
+    textoOriginal: null,
+  });
+
+  // 2. Registrar el abono extraordinario en la compra (reducción de cuota manteniendo los mismos meses)
+  const payment: InstallmentCapitalPayment = {
+    id: `cap-${randomUUID().slice(0, 8)}`,
+    fecha: input.fecha,
+    monto: input.monto,
+    cuentaId: input.cuentaId,
+    cuentaNombre: originAcc.nombre,
+    cuotaDespuesDe: purchase.cuotasPagadas,
+    transactionId: transaction.id,
+    nota: input.nota?.trim() || null,
+    createdAt: new Date().toISOString(),
+  };
+
+  const nextAbonos = [...(purchase.abonosCapital ?? []), payment];
+  const liquidaTotal = input.monto >= enriched.saldoCapitalEstimado;
+  const nextCuotasPagadas = liquidaTotal ? purchase.cuotas : purchase.cuotasPagadas;
+
+  const updatedPurchase: InstallmentPurchase = {
+    ...purchase,
+    abonosCapital: nextAbonos,
+    cuotasPagadas: nextCuotasPagadas,
+    cuotaManual: null,
+  };
+
+  if (firebaseConfigured()) {
+    const { id: _id, ...rest } = updatedPurchase;
+    void _id;
+    await getDb().collection("installmentPurchases").doc(purchaseId).set(rest);
+  } else {
+    const db = await readLocalDb();
+    const idx = db.installmentPurchases.findIndex((i) => i.id === purchaseId);
+    if (idx !== -1) {
+      db.installmentPurchases[idx] = updatedPurchase;
+      await writeLocalDb(db);
+    }
+  }
+
+  return { purchase: updatedPurchase, payment, transaction };
 }
 
 // ==========================================
@@ -1471,7 +1654,8 @@ export function enrichInstallmentPurchase(
       ? (purchase.costoAvance ?? cardCostoAvanceMap?.get(purchase.tarjetaId) ?? 0)
       : 0;
 
-  // Cálculo bancario: capital fijo + interés por días sobre el saldo + comisión avance si aplica.
+  // Cálculo bancario: capital fijo + interés por días sobre el saldo + comisión avance + abonos a capital (reducción de cuota).
+  const abonosCapital = purchase.abonosCapital ?? [];
   const { tasaMensualPct, plan, totalIntereses } = buildBankSchedule(
     purchase.montoTotal,
     purchase.cuotas,
@@ -1479,16 +1663,28 @@ export function enrichInstallmentPurchase(
     purchase.fechaCompra,
     cardCorteMap?.get(purchase.tarjetaId) ?? null,
     comisionAvance,
+    abonosCapital,
   );
   const cuotasRestantes = Math.max(0, purchase.cuotas - purchase.cuotasPagadas);
-  const actual =
-    plan[Math.min(purchase.cuotasPagadas, Math.max(0, plan.length - 1))] ?? null;
-  const cuotaCalculada = cuotasRestantes > 0 && actual ? actual.cuota : 0;
-  const cuotaMensualEfectiva = purchase.cuotaManual ?? cuotaCalculada;
-  const saldoCapitalEstimado =
+  const baseSaldoDespuesDePagadas =
     purchase.cuotasPagadas <= 0
       ? purchase.montoTotal
       : (plan[purchase.cuotasPagadas - 1]?.saldo ?? 0);
+  // Abonos extraordinarios aplicados justo después de la última cuota pagada (reducen el saldo de inmediato)
+  const abonosAplicadosAhora = abonosCapital
+    .filter((a) => a.cuotaDespuesDe === purchase.cuotasPagadas)
+    .reduce((sum, a) => sum + a.monto, 0);
+  const saldoCapitalEstimado = Math.max(
+    0,
+    baseSaldoDespuesDePagadas - abonosAplicadosAhora,
+  );
+  const totalAbonadoCapital = abonosCapital.reduce((sum, a) => sum + a.monto, 0);
+
+  const activa = cuotasRestantes > 0 && saldoCapitalEstimado > 0;
+  const actual =
+    plan[Math.min(purchase.cuotasPagadas, Math.max(0, plan.length - 1))] ?? null;
+  const cuotaCalculada = activa && actual ? actual.cuota : 0;
+  const cuotaMensualEfectiva = activa ? (purchase.cuotaManual ?? cuotaCalculada) : 0;
 
   return {
     ...purchase,
@@ -1496,16 +1692,17 @@ export function enrichInstallmentPurchase(
     tasaMensualPct,
     cuotaCalculada,
     cuotaMensualEfectiva,
-    cuotasRestantes,
+    cuotasRestantes: activa ? cuotasRestantes : 0,
     saldoCapitalEstimado,
-    activa: cuotasRestantes > 0,
-    cuotaActualNumero: actual?.numero ?? 0,
-    capitalCuotaActual: cuotasRestantes > 0 ? (actual?.capital ?? 0) : 0,
-    interesCuotaActual: cuotasRestantes > 0 ? (actual?.interes ?? 0) : 0,
-    comisionAvanceCuotaActual: cuotasRestantes > 0 ? (actual?.comisionAvance ?? 0) : 0,
+    activa,
+    cuotaActualNumero: activa ? (actual?.numero ?? 0) : purchase.cuotas,
+    capitalCuotaActual: activa ? (actual?.capital ?? 0) : 0,
+    interesCuotaActual: activa ? (actual?.interes ?? 0) : 0,
+    comisionAvanceCuotaActual: activa ? (actual?.comisionAvance ?? 0) : 0,
     diasCuotaActual: actual?.dias ?? 0,
     fechaCorteCuotaActual: actual?.fechaCorte ?? null,
     totalInteresesEstimado: totalIntereses,
+    totalAbonadoCapital,
     plan,
   };
 }

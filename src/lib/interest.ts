@@ -16,6 +16,11 @@
  * Este archivo no depende de Node, se puede usar en el cliente y en el servidor.
  */
 
+export interface CapitalPrepaymentRef {
+  monto: number;
+  cuotaDespuesDe: number; // número de cuotas ya pagadas al aplicar el abono a capital
+}
+
 export interface BankScheduleRow {
   numero: number;
   fechaCorte: string; // YYYY-MM-DD
@@ -23,6 +28,7 @@ export interface BankScheduleRow {
   interes: number;
   capital: number;
   comisionAvance?: number;
+  abonoCapitalPrevio?: number; // abono extraordinario aplicado justo antes de esta cuota
   cuota: number;
   saldo: number; // saldo de capital después de pagar esta cuota
 }
@@ -84,6 +90,7 @@ export function buildBankSchedule(
   fechaCompra: string,
   diaCorte?: number | null,
   costoAvance?: number | null,
+  abonosCapital?: CapitalPrepaymentRef[] | null,
 ): BankSchedule {
   const tasaMensualPct = monthlyRatePctFromEA(tasaEfectivaAnualPct);
   const comision = Math.max(0, Number(costoAvance || 0));
@@ -92,8 +99,19 @@ export function buildBankSchedule(
   }
 
   const i = tasaMensualPct / 100;
-  const capitalExacto = montoTotal / cuotas;
+  let capitalExacto = montoTotal / cuotas;
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(fechaCompra);
+
+  // Agrupar abonos extraordinarios a capital por cuota después de la cual se aplicaron
+  const abonosPorCuota = new Map<number, number>();
+  if (Array.isArray(abonosCapital)) {
+    for (const ab of abonosCapital) {
+      if (ab.monto > 0) {
+        const key = Math.max(0, Math.min(cuotas - 1, Math.floor(ab.cuotaDespuesDe)));
+        abonosPorCuota.set(key, (abonosPorCuota.get(key) ?? 0) + ab.monto);
+      }
+    }
+  }
 
   let primerCorteMs: number;
   let diasPrimera = 30;
@@ -109,7 +127,7 @@ export function buildBankSchedule(
   const plan: BankScheduleRow[] = [];
   let totalIntereses = 0;
   let saldoPrevExacto = montoTotal;
-  let capitalAcumulado = 0;
+  let saldoRedondeadoRestante = montoTotal;
 
   for (let k = 1; k <= cuotas; k++) {
     const corteMs =
@@ -120,15 +138,35 @@ export function buildBankSchedule(
             primerCorte.getUTCMonth() + (k - 1),
             diaCorteEfectivo,
           );
-    const dias = k === 1 ? diasPrimera : 30;
-    const interes = Math.round(saldoPrevExacto * i * (dias / 30));
 
-    const saldoExacto = k === cuotas ? 0 : montoTotal - capitalExacto * k;
+    // Si hubo abono extraordinario a capital después de la cuota (k - 1),
+    // se resta del saldo y se recalcula la cuota sobre los MISMOS meses restantes (reducción de cuota).
+    const abonoPrevio = abonosPorCuota.get(k - 1) ?? 0;
+    if (abonoPrevio > 0) {
+      saldoPrevExacto = Math.max(0, saldoPrevExacto - abonoPrevio);
+      saldoRedondeadoRestante = Math.max(0, saldoRedondeadoRestante - abonoPrevio);
+      const cuotasRestantesDesdeAqui = cuotas - (k - 1);
+      capitalExacto =
+        cuotasRestantesDesdeAqui > 0
+          ? saldoPrevExacto / cuotasRestantesDesdeAqui
+          : 0;
+    }
+
+    const dias = k === 1 ? diasPrimera : 30;
+    const interes =
+      saldoPrevExacto > 0 ? Math.round(saldoPrevExacto * i * (dias / 30)) : 0;
+
+    const saldoExacto =
+      k === cuotas ? 0 : Math.max(0, saldoPrevExacto - capitalExacto);
     const saldo = k === cuotas ? 0 : Math.floor(saldoExacto + 1e-6);
     // La última cuota ajusta los pesos que quedaron por redondeo.
     const capital =
-      k === cuotas ? montoTotal - capitalAcumulado : Math.floor(capitalExacto + 1e-6);
-    capitalAcumulado += capital;
+      saldoPrevExacto <= 0
+        ? 0
+        : k === cuotas
+          ? Math.max(0, saldoRedondeadoRestante)
+          : Math.min(saldoRedondeadoRestante, Math.floor(capitalExacto + 1e-6));
+    saldoRedondeadoRestante = Math.max(0, saldoRedondeadoRestante - capital);
 
     // En la primera cuota (k === 1) se cobra la comisión del avance si aplica
     const comisionCuota = k === 1 ? comision : 0;
@@ -141,6 +179,7 @@ export function buildBankSchedule(
       interes,
       capital,
       comisionAvance: comisionCuota > 0 ? comisionCuota : undefined,
+      abonoCapitalPrevio: abonoPrevio > 0 ? abonoPrevio : undefined,
       cuota: cuotaTotal,
       saldo,
     });
