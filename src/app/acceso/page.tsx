@@ -118,7 +118,7 @@ export default function AccesoPage() {
       <div className="pointer-events-none absolute -bottom-40 left-1/3 h-80 w-80 rounded-full bg-indigo-500/10 blur-3xl" />
 
       <div className="relative z-10 w-full max-w-md">
-        <div className="rounded-3xl border border-border/80 bg-card/90 p-8 shadow-2xl shadow-slate-900/10 backdrop-blur-xl dark:shadow-black/40">
+        <div className="rounded-3xl border border-border/80 bg-card/90 p-5 sm:p-8 shadow-2xl shadow-slate-900/10 backdrop-blur-xl dark:shadow-black/40">
           {/* Logo e insignia */}
           <div className="flex flex-col items-center text-center">
             <div className="relative mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-600/25">
@@ -169,7 +169,7 @@ export default function AccesoPage() {
                   onPaste={handlePaste}
                   aria-label={`Dígito ${idx + 1}`}
                   className={cn(
-                    "h-14 w-full rounded-2xl border bg-background/80 text-center font-mono text-2xl font-bold text-foreground shadow-xs transition-all duration-150 focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/15 disabled:opacity-50",
+                    "h-12 sm:h-14 min-w-0 w-full rounded-2xl border bg-background/80 text-center font-mono text-xl sm:text-2xl font-bold text-foreground shadow-xs transition-all duration-150 focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/15 disabled:opacity-50",
                     digit
                       ? "border-emerald-500/60 bg-emerald-500/5"
                       : "border-border",

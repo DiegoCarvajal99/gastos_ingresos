@@ -178,7 +178,7 @@ export function DatePicker({
 
       <div
         className={cn(
-          "absolute left-0 z-50 mt-1.5 w-76 origin-top rounded-2xl border border-border bg-card p-3.5 shadow-xl shadow-slate-900/10 dark:shadow-black/40 transition-all duration-180",
+          "absolute right-0 sm:left-0 sm:right-auto z-50 mt-1.5 w-[min(18.5rem,calc(100vw-2.5rem))] origin-top rounded-2xl border border-border bg-card p-3 sm:p-3.5 shadow-xl shadow-slate-900/10 dark:shadow-black/40 transition-all duration-180",
           open
             ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
             : "pointer-events-none -translate-y-1.5 scale-95 opacity-0",

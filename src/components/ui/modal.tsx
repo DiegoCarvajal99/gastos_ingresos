@@ -83,7 +83,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
@@ -100,7 +100,7 @@ export function Modal({
       {/* Contenedor del Modal */}
       <div
         className={cn(
-          "relative z-10 flex max-h-[92vh] w-full flex-col rounded-3xl border border-border/80 bg-card/95 backdrop-blur-xl shadow-2xl shadow-slate-950/40 ring-1 ring-white/10 dark:ring-white/5 transition-all duration-220 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden",
+          "relative z-10 flex max-h-[92dvh] w-full flex-col rounded-3xl border border-border/80 bg-card/95 backdrop-blur-xl shadow-2xl shadow-slate-950/40 ring-1 ring-white/10 dark:ring-white/5 transition-all duration-220 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden",
           sizeClasses,
           visible
             ? "translate-y-0 scale-100 opacity-100"
@@ -109,7 +109,7 @@ export function Modal({
         )}
       >
         {/* Cabecera estilizada con icono temático opcional */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-muted/20 px-5 sm:px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-border/60 bg-muted/20 px-4 sm:px-6 py-3.5 sm:py-4">
           <div className="flex items-center gap-3 min-w-0">
             {icon && (
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary border border-primary/20 shadow-xs">
@@ -150,7 +150,7 @@ export function Modal({
         </div>
 
         {/* Contenido scrolleable optimizado (sin scroll horizontal) */}
-        <div className="overflow-y-auto overflow-x-hidden px-5 sm:px-6 py-4 sm:py-5 scrollbar-thin">
+        <div className="overflow-y-auto overflow-x-hidden px-4 sm:px-6 py-4 sm:py-5 pb-6 scrollbar-thin">
           {children}
         </div>
 

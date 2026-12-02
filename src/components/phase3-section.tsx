@@ -918,68 +918,70 @@ export function Phase3Section({
             </div>
           ) : (
             <div className="overflow-hidden rounded-2xl border border-border bg-card">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-border/80 bg-muted/50 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                    <th className="px-4 py-3">Nombre</th>
-                    <th className="px-4 py-3">Medio de cobro</th>
-                    <th className="px-4 py-3 text-center">Día cobro</th>
-                    <th className="px-4 py-3 text-right">Valor mensual</th>
-                    <th className="px-4 py-3 text-center">Estado</th>
-                    <th className="px-4 py-3 text-center">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {subscriptions.map((sub) => (
-                    <tr key={sub.id} className="hover:bg-muted/40 transition-colors">
-                      <td className="px-4 py-3.5 font-semibold text-foreground">
-                        {sub.nombre}
-                      </td>
-                      <td className="px-4 py-3.5 text-muted-foreground">
-                        {sub.medioPagoNombre}
-                      </td>
-                      <td className="px-4 py-3.5 text-center text-muted-foreground font-mono">
-                        Día {sub.diaCobro}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-right font-bold text-foreground">
-                        $ {formatWithThousandsDots(sub.costoMensualEquivalente)}
-                      </td>
-                      <td className="px-4 py-3.5 text-center">
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleSubscriptionActive(sub)}
-                          className={cn(
-                            "rounded-full px-2.5 py-0.5 text-[10px] font-bold cursor-pointer transition-all",
-                            sub.activa
-                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                              : "bg-muted text-muted-foreground",
-                          )}
-                        >
-                          {sub.activa ? "Activa" : "Pausada"}
-                        </button>
-                      </td>
-                      <td className="px-4 py-3.5 text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openEditSubscriptionModal(sub)}
-                            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteSubscription(sub.id)}
-                            className="rounded-lg p-1.5 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[540px] text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-border/80 bg-muted/50 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                      <th className="px-4 py-3">Nombre</th>
+                      <th className="px-4 py-3">Medio de cobro</th>
+                      <th className="px-4 py-3 text-center">Día cobro</th>
+                      <th className="px-4 py-3 text-right">Valor mensual</th>
+                      <th className="px-4 py-3 text-center">Estado</th>
+                      <th className="px-4 py-3 text-center">Acciones</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {subscriptions.map((sub) => (
+                      <tr key={sub.id} className="hover:bg-muted/40 transition-colors">
+                        <td className="px-4 py-3.5 font-semibold text-foreground whitespace-nowrap">
+                          {sub.nombre}
+                        </td>
+                        <td className="px-4 py-3.5 text-muted-foreground whitespace-nowrap">
+                          {sub.medioPagoNombre}
+                        </td>
+                        <td className="px-4 py-3.5 text-center text-muted-foreground font-mono whitespace-nowrap">
+                          Día {sub.diaCobro}
+                        </td>
+                        <td className="px-4 py-3.5 font-mono text-right font-bold text-foreground whitespace-nowrap">
+                          $ {formatWithThousandsDots(sub.costoMensualEquivalente)}
+                        </td>
+                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleSubscriptionActive(sub)}
+                            className={cn(
+                              "rounded-full px-2.5 py-0.5 text-[10px] font-bold cursor-pointer transition-all",
+                              sub.activa
+                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                : "bg-muted text-muted-foreground",
+                            )}
+                          >
+                            {sub.activa ? "Activa" : "Pausada"}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openEditSubscriptionModal(sub)}
+                              className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteSubscription(sub.id)}
+                              className="rounded-lg p-1.5 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
@@ -1030,8 +1032,8 @@ export function Phase3Section({
               <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Plan de Pagos y Amortización
               </p>
-              <div className="max-h-60 overflow-y-auto rounded-xl border border-border">
-                <table className="w-full text-left text-[11px]">
+              <div className="max-h-60 overflow-x-auto overflow-y-auto rounded-xl border border-border">
+                <table className="w-full min-w-[460px] text-left text-[11px]">
                   <thead>
                     <tr className="border-b border-border/70 bg-muted/60 text-muted-foreground">
                       <th className="px-3 py-2">#</th>
@@ -1219,7 +1221,7 @@ export function Phase3Section({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground">
                 Monto compra
@@ -1265,7 +1267,7 @@ export function Phase3Section({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground">
                 Tasa EA (0 = sin int.)
@@ -1405,7 +1407,7 @@ export function Phase3Section({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground">
                 Valor

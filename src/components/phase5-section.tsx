@@ -394,7 +394,7 @@ export function Phase5Section({
         {/* TARJETA 1: Gráfico de Barras Comparativo Ingresos vs Gastos (Últimos 6 meses) */}
         <div className="flex flex-col justify-between rounded-3xl border border-border bg-muted/20 p-5">
           <div>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-foreground">
                   Flujo Mensual: Ingresos vs. Gastos
@@ -417,7 +417,7 @@ export function Phase5Section({
             </div>
 
             {/* Barras SVG / CSS interactivas */}
-            <div className="mt-6 grid h-48 grid-cols-6 items-end gap-3 border-b border-border/80 pb-3 pt-4">
+            <div className="mt-6 grid h-48 grid-cols-6 items-end gap-1 sm:gap-3 border-b border-border/80 pb-3 pt-4">
               {monthlyChartData.stats.map((item) => {
                 const incHeight = Math.max(
                   6,
@@ -435,16 +435,16 @@ export function Phase5Section({
                     type="button"
                     onClick={() => setSelectedMonth(item.ym)}
                     className={cn(
-                      "group flex h-full flex-col items-center justify-end rounded-2xl p-1.5 transition-all cursor-pointer",
+                      "group flex h-full flex-col items-center justify-end rounded-xl sm:rounded-2xl p-1 sm:p-1.5 transition-all cursor-pointer",
                       isSelected
                         ? "bg-emerald-500/10 ring-1 ring-emerald-500/40"
                         : "hover:bg-muted/70",
                     )}
                     title={`${item.label}: Ingresos $ ${formatWithThousandsDots(item.ingresos)} | Gastos $ ${formatWithThousandsDots(item.gastos)}`}
                   >
-                    <div className="flex h-32 w-full items-end justify-center gap-1.5">
+                    <div className="flex h-32 w-full items-end justify-center gap-1 sm:gap-1.5">
                       <div
-                        className="w-3.5 rounded-t-md bg-emerald-500 transition-all duration-300 group-hover:opacity-90"
+                        className="w-2.5 sm:w-3.5 rounded-t-md bg-emerald-500 transition-all duration-300 group-hover:opacity-90"
                         style={{
                           height:
                             item.ingresos > 0 ? `${incHeight}%` : "4px",
@@ -452,7 +452,7 @@ export function Phase5Section({
                         }}
                       />
                       <div
-                        className="w-3.5 rounded-t-md bg-rose-500 transition-all duration-300 group-hover:opacity-90"
+                        className="w-2.5 sm:w-3.5 rounded-t-md bg-rose-500 transition-all duration-300 group-hover:opacity-90"
                         style={{
                           height: item.gastos > 0 ? `${expHeight}%` : "4px",
                           opacity: item.gastos > 0 ? 1 : 0.25,
@@ -482,7 +482,7 @@ export function Phase5Section({
             );
             const net = (current?.ingresos ?? 0) - (current?.gastos ?? 0);
             return (
-              <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2 text-center text-xs">
                 <div className="rounded-2xl bg-card p-2.5">
                   <span className="text-[11px] text-muted-foreground">
                     Ingresos ({selectedMonth})
@@ -523,7 +523,7 @@ export function Phase5Section({
         {/* TARJETA 2: Gráfico de Distribución de Gastos por Categoría en el Mes */}
         <div className="flex flex-col justify-between rounded-3xl border border-border bg-muted/20 p-5">
           <div>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-foreground">
                   Gastos por Categoría ({selectedMonth})
@@ -563,14 +563,14 @@ export function Phase5Section({
                 <div className="max-h-44 space-y-2.5 overflow-y-auto pr-1 pt-1">
                   {categoryBreakdown.items.map((cat) => (
                     <div key={cat.categoria} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="flex items-center gap-2 font-medium text-foreground">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
                           <span
-                            className={cn("h-2.5 w-2.5 rounded-full", cat.color)}
+                            className={cn("h-2.5 w-2.5 shrink-0 rounded-full", cat.color)}
                           />
-                          {cat.label}
+                          <span className="truncate">{cat.label}</span>
                         </span>
-                        <span className="font-mono font-semibold text-foreground">
+                        <span className="shrink-0 font-mono font-semibold text-foreground">
                           $ {formatWithThousandsDots(cat.amount)}{" "}
                           <span className="text-muted-foreground">
                             ({cat.pct}%)
@@ -664,7 +664,7 @@ export function Phase5Section({
           {/* Vista previa de la diferencia calculada */}
           {selectedAccountForAdjust && (
             <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-xs">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <span className="font-semibold text-foreground">
                   Saldo calculado en la app:
                 </span>

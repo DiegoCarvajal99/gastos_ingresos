@@ -2771,10 +2771,10 @@ export default function Home() {
       {/* =====================================================================
           CONTENEDOR PRINCIPAL DE LA VISTA SELECCIONADA
          ===================================================================== */}
-      <div className="flex min-w-0 flex-1 flex-col pb-20 lg:pb-8">
+      <div className="flex min-w-0 flex-1 flex-col pb-24 lg:pb-8">
         {/* Cabecera superior adaptada a Celular y Escritorio */}
         <header className="sticky top-0 z-20 border-b border-border/80 bg-card/85 backdrop-blur-xl">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 sm:gap-3 px-3 py-3 sm:px-6 sm:py-3.5">
             <div className="flex min-w-0 items-center gap-3">
               {/* Botón Hamburguesa para abrir el Menú Lateral en Celular */}
               <button
@@ -2804,7 +2804,7 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <Button
                 variant="outline"
                 size="sm"
@@ -2837,27 +2837,27 @@ export default function Home() {
                   variant="outline"
                   size="sm"
                   onClick={() => openPayCardModal(summary.cards[0])}
-                  className="rounded-xl border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300 font-semibold"
+                  className="rounded-xl border-amber-500/40 bg-amber-500/10 px-2.5 sm:px-3 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300 font-semibold"
                 >
-                  <Banknote className="h-4 w-4 text-amber-500" />
+                  <Banknote className="h-4 w-4 text-amber-500 shrink-0" />
                   <span className="hidden sm:inline">Abonar a tarjeta</span>
-                  <span className="sm:hidden">Abonar TC</span>
+                  <span className="sm:hidden">Abonar</span>
                 </Button>
               )}
               <Button
                 size="sm"
                 onClick={() => openNewMovementModal("gasto")}
-                className="rounded-xl"
+                className="rounded-xl px-2.5 sm:px-3"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4 shrink-0" />
                 <span className="hidden sm:inline">Nuevo movimiento</span>
-                <span className="sm:hidden">Movimiento</span>
+                <span className="sm:hidden">Nuevo</span>
               </Button>
             </div>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+        <main className="mx-auto w-full max-w-6xl space-y-5 sm:space-y-6 px-3 py-4 sm:px-6 sm:py-6">
           {/* KPIs Principales: Solo se muestran en "Inicio y Resumen" */}
           {activeView === "resumen" && (
             <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -3220,7 +3220,7 @@ export default function Home() {
                             <div
                               key={b.id}
                               className={cn(
-                                "flex items-center justify-between gap-2 rounded-2xl border p-3 text-xs",
+                                "flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-2xl border p-3 text-xs",
                                 isOverdue
                                   ? "border-rose-500/35 bg-rose-500/[0.04]"
                                   : isConfirmCard || isToday || diff === 1
@@ -3228,9 +3228,9 @@ export default function Home() {
                                     : "border-border/80 bg-muted/20 hover:border-emerald-500/40",
                               )}
                             >
-                              <div className="min-w-0 pr-2">
+                              <div className="min-w-0 sm:pr-2">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <p className="font-bold text-foreground truncate">
+                                  <p className="font-bold text-foreground break-words sm:truncate">
                                     {b.nombre}
                                   </p>
                                   {statusBadge}
@@ -3247,7 +3247,7 @@ export default function Home() {
                                     : `Vence día ${b.diaCobro} (${b.mesObjetivoInicio}) · ${b.medioPagoNombre}`}
                                 </p>
                               </div>
-                              <div className="flex items-center gap-2.5 shrink-0">
+                              <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 border-t border-border/50 pt-2 sm:border-0 sm:pt-0">
                                 {b.valor > 0 && !b.esVariable ? (
                                   <span className="font-mono font-bold text-foreground">
                                     $ {formatWithThousandsDots(b.valor)}
@@ -3322,11 +3322,11 @@ export default function Home() {
                       pendingFriendsThisMonth.map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center justify-between rounded-2xl border border-border/80 bg-muted/20 p-3 text-xs transition-all hover:border-teal-500/40"
+                          className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border/80 bg-muted/20 p-3 text-xs transition-all hover:border-teal-500/40"
                         >
-                          <div className="min-w-0 pr-2">
+                          <div className="min-w-0 sm:pr-2">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-bold text-foreground truncate">{item.amigo}</span>
+                              <span className="font-bold text-foreground break-words sm:truncate">{item.amigo}</span>
                               {item.tarjetaNombre && (
                                 <span className="rounded-md bg-amber-500/10 px-1.5 py-0.2 text-[9px] font-semibold text-amber-700 dark:text-amber-300">
                                   {item.tarjetaNombre}
@@ -3343,8 +3343,8 @@ export default function Home() {
                               {formatWithThousandsDots(item.saldoPendiente)}
                             </p>
                           </div>
-                          <div className="flex items-center gap-3 shrink-0">
-                            <div className="text-right">
+                          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t border-border/50 pt-2 sm:border-0 sm:pt-0">
+                            <div className="text-left sm:text-right">
                               <span className="font-mono font-bold text-teal-600 dark:text-teal-400">
                                 $ {formatWithThousandsDots(item.cuotaSugeridaAmigo)}
                               </span>
@@ -3387,7 +3387,7 @@ export default function Home() {
               VISTA DE CARDS VISUALES: CUENTAS DE AHORROS, TARJETAS Y BOLSILLOS
              ===================================================================== */}
           {showProductsSection && (
-            <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
+            <section className="rounded-3xl border border-border bg-card p-4 sm:p-6 shadow-xs">
           <div className="flex flex-col gap-4 border-b border-border/80 pb-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -4422,7 +4422,7 @@ export default function Home() {
                     key={tx.id}
                     className="group flex flex-col justify-between gap-3 py-4 transition-colors first:pt-2 last:pb-1 sm:flex-row sm:items-center"
                   >
-                    <div className="flex items-start gap-3.5">
+                    <div className="flex min-w-0 items-start gap-3">
                       <div
                         className={cn(
                           "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl",
@@ -4543,7 +4543,7 @@ export default function Home() {
         {/* =====================================================================
             BARRA DE NAVEGACIÓN INFERIOR EN CELULAR + BOTÓN DE MENÚ DESPLEGABLE
            ===================================================================== */}
-        <nav className="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around border-t border-border/80 bg-card/95 px-1 py-1.5 backdrop-blur-xl lg:hidden">
+        <nav className="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around border-t border-border/80 bg-card/95 px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] backdrop-blur-xl lg:hidden">
           {navItems.map((tab) => {
             const active = tab.activeCheck(activeView);
             return (
@@ -4552,16 +4552,16 @@ export default function Home() {
                 type="button"
                 onClick={() => selectView(tab.id)}
                 className={cn(
-                  "relative flex flex-col items-center gap-1 rounded-xl px-2 py-1 text-[10px] font-semibold transition-colors cursor-pointer",
+                  "relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold transition-colors cursor-pointer",
                   active
                     ? "text-emerald-600 dark:text-emerald-400 font-bold"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {tab.icon}
-                <span className="truncate">{tab.shortLabel}</span>
+                <span className="max-w-full truncate">{tab.shortLabel}</span>
                 {tab.badge !== undefined && (
-                  <span className="absolute top-0 right-1 h-2 w-2 rounded-full bg-emerald-500" />
+                  <span className="absolute top-0.5 right-2 h-2 w-2 rounded-full bg-emerald-500" />
                 )}
               </button>
             );
@@ -4569,10 +4569,10 @@ export default function Home() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className="flex flex-col items-center gap-1 rounded-xl px-2 py-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+            className="flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
           >
             <Menu className="h-4 w-4" />
-            <span>Menú</span>
+            <span className="max-w-full truncate">Menú</span>
           </button>
         </nav>
       </div>
@@ -4905,7 +4905,7 @@ export default function Home() {
                   <label className="text-xs font-semibold text-foreground">
                     1. Tipo de transferencia *
                   </label>
-                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted/60 p-1 border border-border/50">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 rounded-xl bg-muted/60 p-1 border border-border/50">
                     <button
                       type="button"
                       onClick={() => {
@@ -5348,7 +5348,7 @@ export default function Home() {
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           <div className="space-y-1">
                             <label className="text-[11px] font-semibold text-foreground">
                               ¿A cuántas cuotas?
@@ -5647,7 +5647,7 @@ export default function Home() {
                           ) : (
                             /* CUENTA BANCARIA O EFECTIVO: pregunta Periodicidad + Día de vencimiento editable */
                             <>
-                              <div className="grid grid-cols-2 gap-3">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div className="space-y-1">
                                   <label className="text-[11px] font-semibold text-foreground">
                                     Periodicidad
@@ -6487,7 +6487,7 @@ export default function Home() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-foreground">
                     Día de corte (1 - 31)
@@ -6736,7 +6736,7 @@ export default function Home() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-border bg-muted/40 p-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-2xl border border-border bg-muted/40 p-3 text-xs">
             <div>
               <span className="text-muted-foreground">Deuda total actual:</span>
               <p className="mt-0.5 font-mono text-sm font-bold text-foreground">
@@ -6938,7 +6938,7 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-border bg-muted/40 p-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-2xl border border-border bg-muted/40 p-3 text-xs">
             <div>
               <span className="text-muted-foreground">Deuda registrada en la app:</span>
               <p className="mt-0.5 font-mono text-sm font-bold text-foreground">

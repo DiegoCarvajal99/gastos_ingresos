@@ -694,7 +694,7 @@ export function BillsSection({
 
       {/* Barra de Filtros y Búsqueda */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-1.5 rounded-2xl bg-muted/60 p-1 border border-border/50">
+        <div className="flex flex-wrap items-center gap-1 rounded-2xl bg-muted/60 p-1 border border-border/50">
           <button
             type="button"
             onClick={() => setFilterStatus("todas")}
@@ -863,7 +863,7 @@ export function BillsSection({
                   </div>
 
                   {/* Estado de Pago del Mes */}
-                  <div className="mt-3.5 flex items-center justify-between rounded-2xl bg-muted/30 border border-border/50 px-3 py-2 text-xs">
+                  <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-muted/30 border border-border/50 px-3 py-2 text-xs">
                     <div className="flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5 text-muted-foreground" />
                       <span className="text-muted-foreground">
@@ -897,7 +897,7 @@ export function BillsSection({
                 </div>
 
                 {/* Footer de la Card: Monto en Grande y Botón de Pago Rápido */}
-                <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-border/60 pt-3">
                   <div>
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Monto a pagar

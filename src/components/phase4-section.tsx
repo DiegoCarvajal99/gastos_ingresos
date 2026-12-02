@@ -591,7 +591,7 @@ export function Phase4Section({
                   onClick={() => toggleFriendAccordion(friend.amigo)}
                   className="flex flex-wrap items-center justify-between gap-3 p-4 cursor-pointer hover:bg-muted/30 transition-colors"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <button
                       type="button"
                       className="flex h-7 w-7 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-transform"
@@ -860,7 +860,7 @@ export function Phase4Section({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground">
                 Monto base
@@ -907,7 +907,7 @@ export function Phase4Section({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground">
                 Fecha de la compra / préstamo
@@ -981,7 +981,7 @@ export function Phase4Section({
         description={`Concepto: ${payForm.concepto} · Saldo pendiente: $ ${formatWithThousandsDots(payForm.saldoPendiente)}`}
       >
         <form onSubmit={handleSavePayment} className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground">
                 Monto que te pagó
