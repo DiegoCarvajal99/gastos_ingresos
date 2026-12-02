@@ -10,6 +10,7 @@ export interface SelectOption {
   description?: string;
   badge?: string;
   icon?: React.ReactNode;
+  disabled?: boolean;
 }
 
 export interface SearchableSelectProps {
@@ -20,6 +21,7 @@ export interface SearchableSelectProps {
   searchPlaceholder?: string;
   emptyMessage?: string;
   allowCustomValue?: boolean;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -31,6 +33,7 @@ export function SearchableSelect({
   searchPlaceholder = "Buscar...",
   emptyMessage = "No se encontraron resultados",
   allowCustomValue = false,
+  disabled = false,
   className,
 }: SearchableSelectProps) {
   const [open, setOpen] = React.useState(false);
@@ -75,6 +78,7 @@ export function SearchableSelect({
   }, [open]);
 
   function handleToggle() {
+    if (disabled) return;
     setOpen((prev) => {
       const next = !prev;
       if (next) setQuery("");
@@ -87,9 +91,13 @@ export function SearchableSelect({
       <button
         type="button"
         onClick={handleToggle}
+        disabled={disabled}
         aria-expanded={open}
         className={cn(
-          "flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/20 px-3 py-2 text-left text-sm shadow-2xs transition-all duration-150 cursor-pointer hover:border-border hover:bg-muted/35 focus-visible:border-emerald-500 focus-visible:bg-background focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-emerald-500/15",
+          "flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/20 px-3 py-2 text-left text-sm shadow-2xs transition-all duration-150",
+          disabled
+            ? "cursor-not-allowed opacity-60 bg-muted/40"
+            : "cursor-pointer hover:border-border hover:bg-muted/35 focus-visible:border-emerald-500 focus-visible:bg-background focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-emerald-500/15",
           open && "border-emerald-500 bg-background ring-3 ring-emerald-500/15",
         )}
       >
@@ -182,19 +190,24 @@ export function SearchableSelect({
           ) : (
             filteredOptions.map((option) => {
               const isSelected = option.value === value;
+              const isDisabled = Boolean(option.disabled);
               return (
                 <button
                   key={option.value}
                   type="button"
+                  disabled={isDisabled}
                   onClick={() => {
+                    if (isDisabled) return;
                     onChange(option.value);
                     setOpen(false);
                   }}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs sm:text-sm transition-colors cursor-pointer",
-                    isSelected
-                      ? "bg-emerald-500/10 font-semibold text-emerald-600 dark:text-emerald-400"
-                      : "text-foreground hover:bg-muted/70",
+                    "flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs sm:text-sm transition-colors",
+                    isDisabled
+                      ? "cursor-not-allowed opacity-50 bg-muted/20 text-muted-foreground"
+                      : isSelected
+                        ? "bg-emerald-500/10 font-semibold text-emerald-600 dark:text-emerald-400 cursor-pointer"
+                        : "text-foreground hover:bg-muted/70 cursor-pointer",
                   )}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">

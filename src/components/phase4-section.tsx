@@ -653,90 +653,146 @@ export function Phase4Section({
                           <tr className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground uppercase">
                             <th className="px-3.5 py-2.5">Concepto / Fecha</th>
                             <th className="px-3.5 py-2.5 text-right">Capital</th>
-                            <th className="px-3.5 py-2.5 text-center">Cuota(s)</th>
+                            <th className="px-3.5 py-2.5 text-center">Cuotas (Pagadas / Faltan)</th>
                             <th className="px-3.5 py-2.5 text-right">Cuota Actual</th>
-                            <th className="px-3.5 py-2.5 text-right">Abonado</th>
-                            <th className="px-3.5 py-2.5 text-right">Saldo</th>
+                            <th className="px-3.5 py-2.5 text-right">Saldo Pendiente</th>
                             <th className="px-3.5 py-2.5 text-center">Acciones</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border/60">
-                          {friendItems.map((item) => (
-                            <tr
-                              key={item.id}
-                              className={cn(
-                                "hover:bg-muted/30 transition-colors",
-                                item.saldada && "opacity-60 bg-emerald-500/5",
-                              )}
-                            >
-                              <td className="px-3.5 py-3">
-                                <span className="font-semibold text-foreground block">
-                                  {item.concepto}
-                                </span>
-                                <span className="text-[10px] text-muted-foreground">
-                                  {item.fechaPrestamo}
-                                  {item.compraAsociadaDescripcion && ` · Enlazada a tarjeta`}
-                                </span>
-                              </td>
+                          {friendItems.map((item) => {
+                            const pagadas = item.cuotasPagadas ?? 0;
+                            const faltan =
+                              item.cuotasPendientes ??
+                              Math.max(0, item.cuotasAcordadas - pagadas);
+                            const pct =
+                              item.cuotasAcordadas > 0
+                                ? Math.min(
+                                    100,
+                                    Math.round((pagadas / item.cuotasAcordadas) * 100),
+                                  )
+                                : 0;
+                            const diaFin =
+                              item.diaCorte && item.diaCorte > 1
+                                ? item.diaCorte - 1
+                                : 30;
+                            return (
+                              <tr
+                                key={item.id}
+                                className={cn(
+                                  "hover:bg-muted/30 transition-colors",
+                                  item.saldada && "opacity-60 bg-emerald-500/5",
+                                )}
+                              >
+                                <td className="px-3.5 py-3">
+                                  <span className="font-semibold text-foreground block">
+                                    {item.concepto}
+                                  </span>
+                                  <span className="text-[10px] text-muted-foreground">
+                                    {item.fechaPrestamo}
+                                    {item.tarjetaNombre &&
+                                      ` · ${item.tarjetaNombre}${
+                                        item.diaCorte
+                                          ? ` (ciclo ${item.diaCorte}–${diaFin})`
+                                          : ""
+                                      }`}
+                                  </span>
+                                </td>
 
-                              <td className="px-3.5 py-3 font-mono text-right font-medium">
-                                $ {formatWithThousandsDots(item.montoCobrar)}
-                              </td>
+                                <td className="px-3.5 py-3 font-mono text-right font-medium whitespace-nowrap">
+                                  $ {formatWithThousandsDots(item.montoCobrar)}
+                                  <span className="block text-[10px] text-muted-foreground">
+                                    {item.tasaEfectivaAnual}% EA
+                                  </span>
+                                </td>
 
-                              <td className="px-3.5 py-3 text-center font-mono">
-                                {item.cuotasAcordadas}c ({item.tasaEfectivaAnual}% EA)
-                              </td>
+                                <td className="px-3.5 py-3 text-center whitespace-nowrap">
+                                  <div className="inline-flex flex-col items-center gap-1">
+                                    <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                                      <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
+                                        {pagadas}/{item.cuotasAcordadas} pagas
+                                      </span>
+                                      <span
+                                        className={cn(
+                                          "rounded-md px-1.5 py-0.5 font-bold",
+                                          faltan === 0
+                                            ? "bg-muted text-muted-foreground"
+                                            : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                                        )}
+                                      >
+                                        {faltan === 0
+                                          ? "Al día"
+                                          : faltan === 1
+                                            ? "Falta 1"
+                                            : `Faltan ${faltan}`}
+                                      </span>
+                                    </div>
+                                    <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted">
+                                      <div
+                                        className="h-full rounded-full bg-emerald-500 transition-all"
+                                        style={{ width: `${pct}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                </td>
 
-                              <td className="px-3.5 py-3 font-mono text-right font-bold text-foreground">
-                                $ {formatWithThousandsDots(item.cuotaSugeridaAmigo)}
-                              </td>
-
-                              <td className="px-3.5 py-3 font-mono text-right text-emerald-600 dark:text-emerald-400">
-                                $ {formatWithThousandsDots(item.totalAbonado)}
-                              </td>
-
-                              <td className="px-3.5 py-3 font-mono text-right font-bold text-foreground">
-                                $ {formatWithThousandsDots(item.saldoPendiente)}
-                              </td>
-
-                              <td className="px-3.5 py-3 text-center whitespace-nowrap">
-                                <div className="flex items-center justify-center gap-1.5">
-                                  {!item.saldada ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => openPaymentModal(item)}
-                                      className="rounded-lg bg-teal-500/15 px-2 py-1 text-[11px] font-bold text-teal-700 dark:text-teal-300 hover:bg-teal-500/25 cursor-pointer"
-                                      title="Registrar abono"
-                                    >
-                                      + Abono
-                                    </button>
-                                  ) : (
-                                    <span className="text-[10px] font-semibold text-emerald-600">
-                                      ✓ Saldada
+                                <td className="px-3.5 py-3 font-mono text-right font-bold text-foreground whitespace-nowrap">
+                                  $ {formatWithThousandsDots(item.cuotaSugeridaAmigo)}
+                                  {!item.saldada && (
+                                    <span className="block text-[10px] font-normal text-muted-foreground">
+                                      Cuota {item.cuotaActualNumero}/{item.cuotasAcordadas}
                                     </span>
                                   )}
+                                </td>
 
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditReceivableModal(item)}
-                                    className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                                    title="Editar cobro"
-                                  >
-                                    <Pencil className="h-3.5 w-3.5" />
-                                  </button>
+                                <td className="px-3.5 py-3 font-mono text-right font-bold text-foreground whitespace-nowrap">
+                                  $ {formatWithThousandsDots(item.saldoPendiente)}
+                                  {item.totalAbonado > 0 && (
+                                    <span className="block text-[10px] font-normal text-emerald-600 dark:text-emerald-400">
+                                      Abonado: $ {formatWithThousandsDots(item.totalAbonado)}
+                                    </span>
+                                  )}
+                                </td>
 
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleDeleteReceivable(item.id)}
-                                    className="rounded-lg p-1 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 cursor-pointer"
-                                    title="Eliminar cobro"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
+                                <td className="px-3.5 py-3 text-center whitespace-nowrap">
+                                  <div className="flex items-center justify-center gap-1.5">
+                                    {!item.saldada ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => openPaymentModal(item)}
+                                        className="rounded-lg bg-teal-500/15 px-2 py-1 text-[11px] font-bold text-teal-700 dark:text-teal-300 hover:bg-teal-500/25 cursor-pointer"
+                                        title="Registrar abono"
+                                      >
+                                        + Abono
+                                      </button>
+                                    ) : (
+                                      <span className="text-[10px] font-semibold text-emerald-600">
+                                        ✓ Saldada
+                                      </span>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditReceivableModal(item)}
+                                      className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                                      title="Editar cobro"
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" />
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleDeleteReceivable(item.id)}
+                                      className="rounded-lg p-1 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 cursor-pointer"
+                                      title="Eliminar cobro"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>

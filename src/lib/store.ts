@@ -136,13 +136,18 @@ export const transactionSchema = z
       });
     }
     if (data.tipo === "transferencia") {
-      if (!data.cuentaId || !data.cuentaDestinoId) {
+      const isAccountToAccount = Boolean(data.cuentaId && data.cuentaDestinoId);
+      const isAccountToPocket = Boolean(data.cuentaId && data.bolsilloId && !data.cuentaDestinoId);
+      const isPocketToAccount = Boolean(!data.cuentaId && data.bolsilloId && data.cuentaDestinoId);
+
+      if (!isAccountToAccount && !isAccountToPocket && !isPocketToAccount) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "Una transferencia requiere cuenta de origen y cuenta de destino",
+          message:
+            "Una transferencia requiere cuenta de origen y destino (otra cuenta o un bolsillo)",
           path: ["cuentaDestinoId"],
         });
-      } else if (data.cuentaId === data.cuentaDestinoId) {
+      } else if (isAccountToAccount && data.cuentaId === data.cuentaDestinoId) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: "La cuenta de origen y destino no pueden ser la misma",
@@ -395,6 +400,8 @@ export interface ComputedReceivable extends Receivable {
   cuotaSugeridaAmigo: number;
   capitalPrestado: number;
   saldoCapitalPendiente: number;
+  cuotasPagadas: number;
+  cuotasPendientes: number;
   cuotaActualNumero: number;
   capitalCuotaActual: number;
   interesCuotaActual: number;
@@ -1779,6 +1786,34 @@ export async function addReceivablePayment(
 
     const { id, ...rest } = payment;
     await docRef.collection("payments").doc(id).set(rest);
+
+    // Si está enlazada a una compra a cuotas, sincronizar cuotasPagadas al registrar abono del amigo
+    if (rec.compraAsociadaId) {
+      const instList = await listInstallmentPurchases();
+      const linked = instList.find((i) => i.id === rec.compraAsociadaId);
+      if (linked && linked.cuotasPagadas < linked.cuotas) {
+        const capitalPorCuota = rec.montoCobrar / Math.max(1, rec.cuotasAcordadas);
+        if (input.monto >= capitalPorCuota * 0.5) {
+          const cuotasAvance = Math.max(
+            1,
+            Math.round(input.monto / Math.max(1, capitalPorCuota)),
+          );
+          await updateInstallmentPurchase(linked.id, {
+            descripcion: linked.descripcion,
+            tarjetaId: linked.tarjetaId,
+            montoTotal: linked.montoTotal,
+            cuotas: linked.cuotas,
+            cuotasPagadas: Math.min(linked.cuotas, linked.cuotasPagadas + cuotasAvance),
+            tasaEfectivaAnual: linked.tasaEfectivaAnual,
+            fechaCompra: linked.fechaCompra,
+            esAvance: linked.esAvance,
+            costoAvance: linked.costoAvance,
+            cuotaManual: linked.cuotaManual,
+          });
+        }
+      }
+    }
+
     return payment;
   }
 
@@ -1849,7 +1884,18 @@ export async function settleCardFriendInstallments(
   let friendCount = 0;
   let totalSettled = 0;
   const amigosSaldados: string[] = [];
-  const currentMonth = fecha.slice(0, 7);
+
+  // Calcular inicio del ciclo de corte activo para `fecha` (ciclo va de diaCorte al diaCorte - 1 del mes siguiente)
+  const fY = Number(fecha.slice(0, 4));
+  const fM = Number(fecha.slice(5, 7));
+  const fD = Number(fecha.slice(8, 10));
+  const buildCorteStr = (y: number, m: number, dCorte: number): string => {
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return `${y}-${String(m).padStart(2, "0")}-${String(Math.min(Math.max(1, dCorte), lastDay)).padStart(2, "0")}`;
+  };
+  const cicloY = fD >= cardDiaCorte ? fY : fM === 1 ? fY - 1 : fY;
+  const cicloM = fD >= cardDiaCorte ? fM : fM === 1 ? 12 : fM - 1;
+  const corteCicloActivo = buildCorteStr(cicloY, cicloM, cardDiaCorte);
 
   for (const rec of receivables) {
     if (!rec.compraAsociadaId || !purchaseMap.has(rec.compraAsociadaId)) continue;
@@ -1859,11 +1905,12 @@ export async function settleCardFriendInstallments(
     const primeraCorte = firstCorteAfter(purchase.fechaCompra, cardDiaCorte);
     if (fecha < primeraCorte) continue;
 
-    // Verificar si ya tiene un pago registrado en este mismo mes
-    const alreadyPaidThisMonth = (rec.payments ?? []).some((p) =>
-      p.fecha.startsWith(currentMonth),
+    // Verificar si ya tiene un pago registrado dentro de ESTE MISMO ciclo de corte
+    // (evita duplicar si el extracto se paga en varios abonos, ej. 30 Nov y 1 Dic)
+    const alreadyPaidThisCycle = (rec.payments ?? []).some(
+      (p) => p.fecha >= corteCicloActivo,
     );
-    if (alreadyPaidThisMonth) continue;
+    if (alreadyPaidThisCycle) continue;
 
     // Calcular la cuota correspondiente a este mes
     const cuotaAmigo = Math.round(
@@ -1974,23 +2021,39 @@ export async function computeReceivablesSummary(): Promise<ReceivablesSummary> {
       0,
     );
 
-    // Saldo real de capital: si paga antes, amortiza directamente al capital
-    const saldoCapitalPendiente = Math.max(0, rec.montoCobrar - totalAbonado);
-
-    // Determinar la cuota actual aproximada según los abonos realizados
-    // Cada cuota base tiene su capital fijo
+    // Saldo real de capital y conteo exacto de cuotas pagadas / faltantes
+    const linkedInst = rec.compraAsociadaId
+      ? instFullMap.get(rec.compraAsociadaId)
+      : undefined;
     const capitalPorCuota = rec.montoCobrar / Math.max(1, rec.cuotasAcordadas);
-    const cuotasAbonadasAprox = Math.floor(totalAbonado / Math.max(1, capitalPorCuota));
+    const cuotasAbonadasAprox = Math.min(
+      rec.cuotasAcordadas,
+      Math.floor(totalAbonado / Math.max(1, capitalPorCuota)),
+    );
+    const cuotasPagadas = linkedInst
+      ? Math.min(rec.cuotasAcordadas, Math.max(0, linkedInst.cuotasPagadas))
+      : cuotasAbonadasAprox;
+    const cuotasPendientes = Math.max(0, rec.cuotasAcordadas - cuotasPagadas);
+
+    const saldoPorCuotas =
+      cuotasPendientes <= 0
+        ? 0
+        : Math.round(rec.montoCobrar * (cuotasPendientes / Math.max(1, rec.cuotasAcordadas)));
+    const saldoPorAbonos = Math.max(0, rec.montoCobrar - totalAbonado);
+    const saldoCapitalPendiente = linkedInst
+      ? Math.min(saldoPorCuotas, saldoPorAbonos)
+      : saldoPorAbonos;
+
     const idxCuotaActual = Math.min(
       sched.plan.length - 1,
-      Math.max(0, cuotasAbonadasAprox),
+      Math.max(0, cuotasPagadas),
     );
     const planActual = sched.plan[idxCuotaActual] ?? null;
 
     // Cuota sugerida del mes actual (capital fijo + interés sobre el saldo de este mes)
-    const cuotaCalculada = planActual ? planActual.cuota : 0;
-    const capitalCuotaActual = planActual ? planActual.capital : 0;
-    const interesCuotaActual = planActual ? planActual.interes : 0;
+    const cuotaCalculada = cuotasPendientes <= 0 ? 0 : planActual ? planActual.cuota : 0;
+    const capitalCuotaActual = cuotasPendientes <= 0 ? 0 : planActual ? planActual.capital : 0;
+    const interesCuotaActual = cuotasPendientes <= 0 ? 0 : planActual ? planActual.interes : 0;
     const diasCuotaActual = planActual ? planActual.dias : 30;
 
     // El saldo pendiente a liquidar hoy es el saldo de capital restante
@@ -1999,8 +2062,9 @@ export async function computeReceivablesSummary(): Promise<ReceivablesSummary> {
 
     const totalACobrarConInteres = rec.montoCobrar + sched.totalIntereses;
 
-    const porcentajePagado =
-      rec.montoCobrar > 0
+    const porcentajePagado = linkedInst
+      ? Math.min(100, Math.round((cuotasPagadas / Math.max(1, rec.cuotasAcordadas)) * 100))
+      : rec.montoCobrar > 0
         ? Math.min(100, Math.round((totalAbonado / rec.montoCobrar) * 100))
         : 100;
 
@@ -2078,7 +2142,9 @@ export async function computeReceivablesSummary(): Promise<ReceivablesSummary> {
       cuotaSugeridaAmigo: cuotaCalculada,
       capitalPrestado: rec.montoCobrar,
       saldoCapitalPendiente,
-      cuotaActualNumero: idxCuotaActual + 1,
+      cuotasPagadas,
+      cuotasPendientes,
+      cuotaActualNumero: Math.min(rec.cuotasAcordadas, cuotasPagadas + 1),
       capitalCuotaActual,
       interesCuotaActual,
       diasCuotaActual,
@@ -2086,7 +2152,7 @@ export async function computeReceivablesSummary(): Promise<ReceivablesSummary> {
       totalAbonado,
       saldoPendiente,
       porcentajePagado,
-      saldada: saldoPendiente <= 0,
+      saldada: cuotasPendientes <= 0 || saldoPendiente <= 0,
     };
   });
 
@@ -2159,6 +2225,8 @@ export interface ComputedPocketBalance extends Pocket {
 export interface ComputedCardUsage extends Card {
   gastoAcumulado: number;
   cupoDisponible: number;
+  proximoExtractoMes: string;
+  consumosCicloActual: number;
 }
 
 export interface BalancesSummary {
@@ -2175,18 +2243,59 @@ export interface BalancesSummary {
   };
 }
 
-function getColombiaCurrentMonth(): string {
+function getColombiaTodayParts(): {
+  year: number;
+  month: number;
+  day: number;
+  monthStr: string;
+} {
   const now = new Date();
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Bogota",
     year: "numeric",
     month: "2-digit",
+    day: "2-digit",
   }).formatToParts(now);
-  const y = parts.find((p) => p.type === "year")?.value ?? String(now.getFullYear());
-  const m =
-    parts.find((p) => p.type === "month")?.value ??
-    String(now.getMonth() + 1).padStart(2, "0");
-  return `${y}-${m}`;
+  const year = Number(
+    parts.find((p) => p.type === "year")?.value ?? now.getFullYear(),
+  );
+  const month = Number(
+    parts.find((p) => p.type === "month")?.value ?? now.getMonth() + 1,
+  );
+  const day = Number(
+    parts.find((p) => p.type === "day")?.value ?? now.getDate(),
+  );
+  return {
+    year,
+    month,
+    day,
+    monthStr: `${year}-${String(month).padStart(2, "0")}`,
+  };
+}
+
+function getColombiaCurrentMonth(): string {
+  return getColombiaTodayParts().monthStr;
+}
+
+/**
+ * Determina a qué mes de extracto ("YYYY-MM") pertenece una fecha dada
+ * según el día de corte de la tarjeta.
+ * Los movimientos del extracto van desde el día de corte hasta el día anterior del mes siguiente
+ * (ej. corte día 19: del 19 de Oct al 18 de Nov = Extracto de Noviembre).
+ * - Si el día del gasto < diaCorte (ej. 1..18): entra al extracto de ese mismo mes.
+ * - Si el día del gasto >= diaCorte (ej. 19..31): abre el extracto del mes siguiente.
+ */
+function getCardStatementMonth(fechaISO: string, diaCorte: number): string {
+  const y = Number(fechaISO.slice(0, 4));
+  const m = Number(fechaISO.slice(5, 7));
+  const d = Number(fechaISO.slice(8, 10));
+  if (!y || !m || !d) return fechaISO.slice(0, 7);
+  if (d < diaCorte) {
+    return `${y}-${String(m).padStart(2, "0")}`;
+  }
+  const ny = m === 12 ? y + 1 : y;
+  const nm = m === 12 ? 1 : m + 1;
+  return `${ny}-${String(nm).padStart(2, "0")}`;
 }
 
 export async function computeBalances(mes?: string): Promise<BalancesSummary> {
@@ -2226,8 +2335,10 @@ export async function computeBalances(mes?: string): Promise<BalancesSummary> {
   }
 
   const pocketMap = new Map<string, number>();
+  const pocketAccountMap = new Map<string, string>();
   for (const p of pockets) {
     pocketMap.set(p.id, p.saldoInicial);
+    pocketAccountMap.set(p.id, p.cuentaId);
   }
 
   const cardBaseDebtMap = new Map<string, number>();
@@ -2284,6 +2395,18 @@ export async function computeBalances(mes?: string): Promise<BalancesSummary> {
         if (isCurrentMonth && tx.categoria !== "impuesto_4x1000") {
           entry.salidasMesActual += tx.monto;
         }
+        // Si es un retiro en efectivo registrado como gasto desde una cuenta bancaria,
+        // suma automáticamente ese dinero al saldo de Efectivo en mano para llevar control exacto.
+        if (
+          (tx.categoria === "retiro_efectivo" || tx.categoria === "retiro") &&
+          defaultCashAccount &&
+          tx.cuentaId !== defaultCashAccount.id &&
+          accMap.has(defaultCashAccount.id)
+        ) {
+          const cashEntry = accMap.get(defaultCashAccount.id)!;
+          cashEntry.saldoActual += tx.monto;
+          cashEntry.totalIngresos += tx.monto;
+        }
       }
       // Movimientos posteriores sobre la tarjeta: compras nuevas suman y pagos a la tarjeta restan.
       // Si la compra ya estaba incluida en la deuda inicial de $23.180.016 (yaIncluidoEnDeudaInicial: true),
@@ -2303,21 +2426,76 @@ export async function computeBalances(mes?: string): Promise<BalancesSummary> {
       }
       if (tx.bolsilloId && pocketMap.has(tx.bolsilloId)) {
         pocketMap.set(tx.bolsilloId, pocketMap.get(tx.bolsilloId)! - tx.monto);
+        // Si el gasto salió directo del bolsillo (sin cuentaId), también suma a las salidas del mes
+        // de la cuenta dueña del bolsillo (para el control del 4x1000 en cuentas de bajo monto)
+        // y si fue retiro_efectivo, suma al efectivo en mano.
+        if (!tx.cuentaId) {
+          const parentAccId = pocketAccountMap.get(tx.bolsilloId);
+          if (parentAccId && accMap.has(parentAccId) && isCurrentMonth && tx.categoria !== "impuesto_4x1000") {
+            accMap.get(parentAccId)!.salidasMesActual += tx.monto;
+          }
+          if (
+            (tx.categoria === "retiro_efectivo" || tx.categoria === "retiro") &&
+            defaultCashAccount &&
+            accMap.has(defaultCashAccount.id)
+          ) {
+            const cashEntry = accMap.get(defaultCashAccount.id)!;
+            cashEntry.saldoActual += tx.monto;
+            cashEntry.totalIngresos += tx.monto;
+          }
+        }
       }
     } else if (tx.tipo === "transferencia") {
-      if (tx.cuentaId && accMap.has(tx.cuentaId)) {
-        const origin = accMap.get(tx.cuentaId)!;
-        origin.saldoActual -= tx.monto;
-        origin.totalSalidas += tx.monto;
-        if (isCurrentMonth) origin.salidasMesActual += tx.monto;
-      }
-      if (tx.cuentaDestinoId && accMap.has(tx.cuentaDestinoId)) {
-        const dest = accMap.get(tx.cuentaDestinoId)!;
-        dest.saldoActual += tx.monto;
-        dest.totalIngresos += tx.monto;
-      }
-      if (tx.bolsilloId && pocketMap.has(tx.bolsilloId)) {
-        pocketMap.set(tx.bolsilloId, pocketMap.get(tx.bolsilloId)! + tx.monto);
+      const isAccountToPocket = Boolean(tx.cuentaId && tx.bolsilloId && !tx.cuentaDestinoId);
+      const isPocketToAccount = Boolean(!tx.cuentaId && tx.bolsilloId && tx.cuentaDestinoId);
+
+      if (isAccountToPocket) {
+        if (tx.cuentaId && accMap.has(tx.cuentaId)) {
+          const origin = accMap.get(tx.cuentaId)!;
+          origin.saldoActual -= tx.monto;
+          origin.totalSalidas += tx.monto;
+          // Solo cuenta para 4x1000 si el bolsillo pertenece a OTRA cuenta bancaria distinta
+          const pocketOwnerAcc = tx.bolsilloId ? pocketAccountMap.get(tx.bolsilloId) : undefined;
+          if (isCurrentMonth && pocketOwnerAcc && pocketOwnerAcc !== tx.cuentaId) {
+            origin.salidasMesActual += tx.monto;
+          }
+        }
+        if (tx.bolsilloId && pocketMap.has(tx.bolsilloId)) {
+          pocketMap.set(tx.bolsilloId, pocketMap.get(tx.bolsilloId)! + tx.monto);
+        }
+      } else if (isPocketToAccount) {
+        if (tx.bolsilloId && pocketMap.has(tx.bolsilloId)) {
+          pocketMap.set(tx.bolsilloId, pocketMap.get(tx.bolsilloId)! - tx.monto);
+          const pocketOwnerAcc = pocketAccountMap.get(tx.bolsilloId);
+          if (
+            isCurrentMonth &&
+            pocketOwnerAcc &&
+            pocketOwnerAcc !== tx.cuentaDestinoId &&
+            accMap.has(pocketOwnerAcc)
+          ) {
+            accMap.get(pocketOwnerAcc)!.salidasMesActual += tx.monto;
+          }
+        }
+        if (tx.cuentaDestinoId && accMap.has(tx.cuentaDestinoId)) {
+          const dest = accMap.get(tx.cuentaDestinoId)!;
+          dest.saldoActual += tx.monto;
+          dest.totalIngresos += tx.monto;
+        }
+      } else {
+        if (tx.cuentaId && accMap.has(tx.cuentaId)) {
+          const origin = accMap.get(tx.cuentaId)!;
+          origin.saldoActual -= tx.monto;
+          origin.totalSalidas += tx.monto;
+          if (isCurrentMonth) origin.salidasMesActual += tx.monto;
+        }
+        if (tx.cuentaDestinoId && accMap.has(tx.cuentaDestinoId)) {
+          const dest = accMap.get(tx.cuentaDestinoId)!;
+          dest.saldoActual += tx.monto;
+          dest.totalIngresos += tx.monto;
+        }
+        if (tx.bolsilloId && pocketMap.has(tx.bolsilloId)) {
+          pocketMap.set(tx.bolsilloId, pocketMap.get(tx.bolsilloId)! + tx.monto);
+        }
       }
     } else if (tx.tipo === "retiro") {
       if (tx.cuentaId && accMap.has(tx.cuentaId)) {
@@ -2378,6 +2556,9 @@ export async function computeBalances(mes?: string): Promise<BalancesSummary> {
     };
   });
 
+  const todayCol = getColombiaTodayParts();
+  const todayColISO = `${todayCol.year}-${String(todayCol.month).padStart(2, "0")}-${String(todayCol.day).padStart(2, "0")}`;
+
   const computedCards: ComputedCardUsage[] = cards.map((c) => {
     const baseDebt = cardBaseDebtMap.get(c.id) ?? 0;
     const installmentsCapital = cardInstallmentsCapitalMap.get(c.id) ?? 0;
@@ -2390,10 +2571,25 @@ export async function computeBalances(mes?: string): Promise<BalancesSummary> {
       baseDebt > 0
         ? Math.max(0, baseDebt + netTx)
         : Math.max(0, Math.max(installmentsCapital, netTx));
+
+    const proximoExtractoMes = getCardStatementMonth(todayColISO, c.diaCorte);
+    const consumosCicloActual = transactions
+      .filter(
+        (tx) =>
+          tx.tipo === "gasto" &&
+          tx.tarjetaId === c.id &&
+          tx.categoria !== "pago_tarjeta" &&
+          !tx.yaIncluidoEnDeudaInicial &&
+          getCardStatementMonth(tx.fecha, c.diaCorte) === proximoExtractoMes,
+      )
+      .reduce((sum, tx) => sum + tx.monto, 0);
+
     return {
       ...c,
       gastoAcumulado,
       cupoDisponible: Math.max(0, c.cupo - gastoAcumulado),
+      proximoExtractoMes,
+      consumosCicloActual,
     };
   });
 

@@ -112,14 +112,29 @@ export async function GET(request: Request) {
       let targetMonthStr: string | null = null;
 
       if (!s.ultimoMesPagado || s.ultimoMesPagado < currentMonth) {
-        targetYear = today.year;
-        targetMonth = today.month;
-        targetMonthStr = currentMonth;
+        if (s.periodicidad === "anual" && s.ultimoMesPagado) {
+          const [lastY, lastM] = s.ultimoMesPagado.split("-").map(Number);
+          if (lastY && lastM) {
+            targetYear = lastY + 1;
+            targetMonth = lastM;
+            targetMonthStr = `${targetYear}-${String(targetMonth).padStart(2, "0")}`;
+          }
+        } else {
+          targetYear = today.year;
+          targetMonth = today.month;
+          targetMonthStr = currentMonth;
+        }
       } else if (s.ultimoMesPagado === currentMonth) {
-        const next = getNextMonthYM(today.year, today.month);
-        targetYear = next.year;
-        targetMonth = next.month;
-        targetMonthStr = next.monthStr;
+        if (s.periodicidad === "anual") {
+          targetYear = today.year + 1;
+          targetMonth = today.month;
+          targetMonthStr = `${targetYear}-${String(targetMonth).padStart(2, "0")}`;
+        } else {
+          const next = getNextMonthYM(today.year, today.month);
+          targetYear = next.year;
+          targetMonth = next.month;
+          targetMonthStr = next.monthStr;
+        }
       }
 
       if (targetYear !== null && targetMonth !== null && targetMonthStr !== null) {

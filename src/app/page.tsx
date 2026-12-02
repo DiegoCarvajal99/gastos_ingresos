@@ -86,133 +86,83 @@ type AppViewId =
   | "analitica";
 
 const CATEGORY_OPTIONS: SelectOption[] = [
-  // Tus comercios y gastos más usados
-  {
-    value: "d1",
-    label: "D1 (Tiendas D1)",
-    description: "Supermercado y mercado diario en D1",
-    badge: "Mercado",
-    icon: <ShoppingBag className="h-4 w-4" />,
-  },
   {
     value: "ara",
-    label: "ARA (Tiendas Ara)",
+    label: "Ara",
     description: "Supermercado y compras en Tiendas Ara",
-    badge: "Mercado",
     icon: <ShoppingBag className="h-4 w-4" />,
   },
   {
-    value: "exito",
-    label: "ÉXITO (Almacenes Éxito)",
-    description: "Mercado, despensa y compras en Éxito",
-    badge: "Mercado",
-    icon: <ShoppingBag className="h-4 w-4" />,
-  },
-  {
-    value: "super_bosque_robledal",
-    label: "SUPER BOSQUE ROBLEDAL",
-    description: "Mercado y compras en Super Bosque Robledal",
-    badge: "Mercado",
+    value: "d1",
+    label: "D1",
+    description: "Supermercado y mercado diario en D1",
     icon: <ShoppingBag className="h-4 w-4" />,
   },
   {
     value: "dollarcity",
-    label: "DOLLARCITY",
-    description: "Artículos de hogar, aseo y variedades en Dollarcity",
-    badge: "Hogar",
+    label: "Dollarcity",
+    description: "Artículos de hogar, aseo y variedades",
     icon: <ShoppingBag className="h-4 w-4" />,
   },
   {
-    value: "restaurante",
-    label: "RESTAURANTE y Comidas Fuera",
-    description: "Almuerzos, cenas, cafés y domicilios",
-    badge: "Comida",
-    icon: <Utensils className="h-4 w-4" />,
-  },
-  {
-    value: "simona",
-    label: "SIMONA",
-    description: "Comida, cuidados, veterinario o gastos de Simona",
-    badge: "Simona",
-    icon: <Sparkles className="h-4 w-4" />,
+    value: "exito",
+    label: "Exito",
+    description: "Mercado, despensa y compras en Éxito",
+    icon: <ShoppingBag className="h-4 w-4" />,
   },
   {
     value: "gasolina",
-    label: "GASOLINA y Vehículo",
+    label: "Gasolina",
     description: "Tanqueo de gasolina, parqueaderos y peajes",
-    badge: "Transporte",
     icon: <Zap className="h-4 w-4" />,
   },
-  // Categorías generales que ya tenías (para todo lo demás)
   {
-    value: "alimentacion",
-    label: "Alimentación General (Otros)",
-    description: "Panadería, tienda de barrio, otros mercados",
-    badge: "Gasto",
+    value: "gatos",
+    label: "Gatos",
+    description: "Comida, arena, veterinario y cuidados de gatos",
+    icon: <Sparkles className="h-4 w-4" />,
+  },
+  {
+    value: "otros",
+    label: "Otros",
+    description: "Otros gastos varios",
+    icon: <Layers className="h-4 w-4" />,
+  },
+  {
+    value: "restaurante",
+    label: "Restaurante",
+    description: "Almuerzos, cenas, cafés y domicilios",
     icon: <Utensils className="h-4 w-4" />,
   },
   {
-    value: "servicios",
-    label: "Servicios y Suscripciones",
-    description: "Energía, internet, streaming, celular",
-    badge: "Fijo",
-    icon: <Zap className="h-4 w-4" />,
+    value: "retiro_efectivo",
+    label: "Retiro en efectivo",
+    description: "Retiro de cajero o corresponsal (suma a tu Efectivo en mano)",
+    icon: <Banknote className="h-4 w-4" />,
   },
   {
-    value: "compras",
-    label: "Compras y Estilo de Vida",
-    description: "Ropa, tecnología, hogar general",
-    badge: "Variable",
+    value: "ropa_accesorios",
+    label: "Ropa y accesorios",
+    description: "Prendas de vestir, calzado y accesorios",
     icon: <ShoppingBag className="h-4 w-4" />,
   },
   {
-    value: "vivienda",
-    label: "Vivienda y Arriendo",
-    description: "Administración, arriendo, mantenimiento",
-    badge: "Fijo",
-    icon: <Building2 className="h-4 w-4" />,
+    value: "simona",
+    label: "Simona",
+    description: "Gastos y cuidados de Simona",
+    icon: <Sparkles className="h-4 w-4" />,
   },
   {
-    value: "avances",
-    label: "Avances de Tarjeta",
-    description: "Avance de efectivo o transferencia de cupo a cuenta",
-    badge: "Avance",
-    icon: <CreditCard className="h-4 w-4" />,
+    value: "super_bosque_robledal",
+    label: "Super Bosque Robledal",
+    description: "Mercado y compras en Super Bosque Robledal",
+    icon: <ShoppingBag className="h-4 w-4" />,
   },
   {
-    value: "salario",
-    label: "Salario e Ingresos Personales",
-    description: "Nómina, honorarios, pagos recibidos",
-    badge: "Ingreso",
-    icon: <Landmark className="h-4 w-4" />,
-  },
-  {
-    value: "negocio",
-    label: "Ingresos o Gastos del Negocio",
-    description: "Operación comercial y ventas",
-    badge: "Negocio",
-    icon: <Briefcase className="h-4 w-4" />,
-  },
-  {
-    value: "ahorro",
-    label: "Ahorro e Inversión",
-    description: "Apartados y metas financieras",
-    badge: "Bolsillo",
-    icon: <PiggyBank className="h-4 w-4" />,
-  },
-  {
-    value: "transferencia",
-    label: "Transferencia entre cuentas",
-    description: "Paso de dinero entre tus cuentas o bolsillos",
-    badge: "Interno",
-    icon: <ArrowLeftRight className="h-4 w-4" />,
-  },
-  {
-    value: "retiro",
-    label: "Retiro en Efectivo",
-    description: "Cajero o corresponsal a efectivo",
-    badge: "Efectivo",
-    icon: <Banknote className="h-4 w-4" />,
+    value: "tecnologia",
+    label: "Tecnología",
+    description: "Equipos, gadgets, software y accesorios tech",
+    icon: <Zap className="h-4 w-4" />,
   },
 ];
 
@@ -341,6 +291,72 @@ function getTodayISO(): string {
   return `${y}-${m}-${d}`;
 }
 
+const MONTH_NAMES_ES = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre",
+];
+
+const MONTH_SHORT_ES = [
+  "Ene",
+  "Feb",
+  "Mar",
+  "Abr",
+  "May",
+  "Jun",
+  "Jul",
+  "Ago",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dic",
+];
+
+function formatYearMonthLabel(ym: string, short = false): string {
+  const [yStr, mStr] = ym.split("-");
+  const mIdx = Number(mStr) - 1;
+  if (!yStr || Number.isNaN(mIdx) || mIdx < 0 || mIdx > 11) return ym;
+  return `${short ? MONTH_SHORT_ES[mIdx] : MONTH_NAMES_ES[mIdx]} ${yStr}`;
+}
+
+function getExtractoMonthInfo(
+  fechaISO: string,
+  diaCorte: number,
+): { ym: string; label: string; shortLabel: string; diaCorte: number; diaFinCiclo: number } {
+  const y = Number(fechaISO.slice(0, 4));
+  const m = Number(fechaISO.slice(5, 7));
+  const d = Number(fechaISO.slice(8, 10));
+  let targetY = y || new Date().getFullYear();
+  let targetM = m || new Date().getMonth() + 1;
+  // El ciclo va desde el día de corte hasta el día anterior del mes siguiente (ej. 19 al 18).
+  // Compras en el mismo día de corte o después (>= diaCorte) entran al extracto del mes siguiente.
+  if (d >= diaCorte) {
+    if (targetM === 12) {
+      targetY += 1;
+      targetM = 1;
+    } else {
+      targetM += 1;
+    }
+  }
+  const ym = `${targetY}-${String(targetM).padStart(2, "0")}`;
+  return {
+    ym,
+    label: formatYearMonthLabel(ym, false),
+    shortLabel: formatYearMonthLabel(ym, true),
+    diaCorte,
+    diaFinCiclo: diaCorte > 1 ? diaCorte - 1 : 30,
+  };
+}
+
 export type MovementModalTab =
   | "gasto"
   | "cuotas"
@@ -353,6 +369,10 @@ interface MovementFormState {
   id?: string;
   modalTab: MovementModalTab;
   tipo: MovementType;
+  gastoMedio: "cuenta" | "tarjeta" | "efectivo";
+  ingresoMedio: "cuenta" | "efectivo";
+  transferenciaModo: "cuentas" | "cuenta_bolsillo" | "efectivo_cuenta";
+  bolsilloDireccion: "a_bolsillo" | "desde_bolsillo";
   monto: number | "";
   fecha: string;
   sourceTarget: string;
@@ -474,12 +494,16 @@ export default function Home() {
   const [initialTxForm, setInitialTxForm] = React.useState<MovementFormState>({
     modalTab: "gasto",
     tipo: "gasto",
+    gastoMedio: "cuenta",
+    ingresoMedio: "cuenta",
+    transferenciaModo: "cuentas",
+    bolsilloDireccion: "a_bolsillo",
     monto: "",
-    fecha: "2026-11-24",
+    fecha: "2026-12-02",
     sourceTarget: "",
     cuentaDestinoId: "",
     bolsilloId: "ninguno",
-    categoria: "alimentacion",
+    categoria: "restaurante",
     cuotasTarjeta: 1,
     cuotasPagadasTarjeta: 0,
     tasaEATarjeta: 0,
@@ -652,7 +676,7 @@ export default function Home() {
     }
   }, []);
 
-  // Lista combinada de Categorías (Tus comercios + Categorías generales + Categorías personalizadas en Firestore)
+  // Lista combinada de Categorías ordenada alfabéticamente (A → Z)
   const allCategoryOptions = React.useMemo<SelectOption[]>(() => {
     const customOpts: SelectOption[] = customCategories.map((c) => ({
       value: c.slug,
@@ -661,7 +685,9 @@ export default function Home() {
       badge: c.grupo,
       icon: <Sparkles className="h-4 w-4" />,
     }));
-    return [...customOpts, ...CATEGORY_OPTIONS];
+    return [...CATEGORY_OPTIONS, ...customOpts].sort((a, b) =>
+      a.label.localeCompare(b.label, "es", { sensitivity: "base" }),
+    );
   }, [customCategories]);
 
   const allFilterCategoryOptions = React.useMemo<SelectOption[]>(() => {
@@ -718,6 +744,32 @@ export default function Home() {
   React.useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  // Cuenta de efectivo principal ("Efectivo en mano") y solo cuentas bancarias/billeteras
+  const cashAccount = React.useMemo(
+    () => summary?.accounts.find((a) => a.tipo === "efectivo") ?? null,
+    [summary],
+  );
+
+  const bankAccountsOnly = React.useMemo(
+    () => (summary?.accounts ?? []).filter((a) => a.tipo !== "efectivo"),
+    [summary],
+  );
+
+  const bankAccountSelectOptions = React.useMemo<SelectOption[]>(() => {
+    return bankAccountsOnly.map((acc) => ({
+      value: acc.id,
+      label: acc.nombre,
+      description: `Saldo disponible: $ ${formatWithThousandsDots(acc.saldoActual)}`,
+      badge: acc.tipo === "banco" ? "Banco" : "Billetera",
+      icon:
+        acc.tipo === "banco" ? (
+          <Landmark className="h-4 w-4" />
+        ) : (
+          <Wallet className="h-4 w-4" />
+        ),
+    }));
+  }, [bankAccountsOnly]);
 
   // Opciones dinámicas para SearchableSelect
   const accountSelectOptions = React.useMemo<SelectOption[]>(() => {
@@ -842,6 +894,10 @@ export default function Home() {
     return (
       txForm.modalTab !== initialTxForm.modalTab ||
       txForm.tipo !== initialTxForm.tipo ||
+      txForm.gastoMedio !== initialTxForm.gastoMedio ||
+      txForm.ingresoMedio !== initialTxForm.ingresoMedio ||
+      txForm.transferenciaModo !== initialTxForm.transferenciaModo ||
+      txForm.bolsilloDireccion !== initialTxForm.bolsilloDireccion ||
       txForm.monto !== initialTxForm.monto ||
       txForm.fecha !== initialTxForm.fecha ||
       txForm.sourceTarget !== initialTxForm.sourceTarget ||
@@ -1339,62 +1395,103 @@ export default function Home() {
     });
   }
 
-  function openNewMovementModal(modalTab: MovementModalTab = "gasto") {
+  function openNewMovementModal(
+    modalTab: MovementModalTab = "gasto",
+    preset?: {
+      gastoMedio?: "cuenta" | "tarjeta" | "efectivo";
+      ingresoMedio?: "cuenta" | "efectivo";
+      transferenciaModo?: "cuentas" | "cuenta_bolsillo" | "efectivo_cuenta";
+      categoria?: string;
+    },
+  ) {
     setFormError(null);
-    const firstAcc = summary?.accounts[0]?.id ?? "";
-    const secondAcc =
-      summary?.accounts.find((a) => a.id !== firstAcc)?.id ?? "";
-    const cashAcc =
-      summary?.accounts.find((a) => a.tipo === "efectivo")?.id ?? secondAcc;
+    const today = getTodayISO();
+    const todayDay = Number(today.slice(8, 10)) || 1;
+    const firstBankAcc = bankAccountsOnly[0]?.id ?? summary?.accounts[0]?.id ?? "";
+    const secondBankAcc =
+      bankAccountsOnly.find((a) => a.id !== firstBankAcc)?.id ?? "";
     const firstCard = summary?.cards[0]?.id ?? "";
 
     let tipo: MovementType = "gasto";
     if (modalTab === "ingreso") tipo = "ingreso";
-    else if (modalTab === "transferencia") tipo = "transferencia";
-    else if (modalTab === "retiro") tipo = "retiro";
+    else if (modalTab === "transferencia" || modalTab === "retiro")
+      tipo = "transferencia";
 
-    let defaultSource = firstAcc ? `acc:${firstAcc}` : "";
+    let gastoMedio: "cuenta" | "tarjeta" | "efectivo" =
+      preset?.gastoMedio ?? "cuenta";
+    const ingresoMedio: "cuenta" | "efectivo" = preset?.ingresoMedio ?? "cuenta";
+    const transferenciaModo: "cuentas" | "cuenta_bolsillo" | "efectivo_cuenta" =
+      preset?.transferenciaModo ?? "cuentas";
+
+    let defaultSource = firstBankAcc ? `acc:${firstBankAcc}` : "";
+
     if (modalTab === "cuotas") {
+      gastoMedio = "tarjeta";
       defaultSource = firstCard ? `card:${firstCard}` : "";
     } else if (modalTab === "suscripcion") {
-      defaultSource = firstCard
-        ? `card:${firstCard}`
-        : firstAcc
-          ? `acc:${firstAcc}`
-          : "";
-    } else if (modalTab === "gasto") {
-      defaultSource = firstAcc
-        ? `acc:${firstAcc}`
-        : firstCard
+      gastoMedio = preset?.gastoMedio ?? (firstCard ? "tarjeta" : "cuenta");
+      defaultSource =
+        gastoMedio === "tarjeta" && firstCard
           ? `card:${firstCard}`
-          : "";
+          : gastoMedio === "efectivo" && cashAccount
+            ? `acc:${cashAccount.id}`
+            : firstBankAcc
+              ? `acc:${firstBankAcc}`
+              : "";
+    } else if (modalTab === "gasto") {
+      if (!preset?.gastoMedio) {
+        gastoMedio = firstBankAcc ? "cuenta" : firstCard ? "tarjeta" : "efectivo";
+      }
+      if (gastoMedio === "efectivo") {
+        defaultSource = cashAccount ? `acc:${cashAccount.id}` : "";
+      } else if (gastoMedio === "tarjeta") {
+        defaultSource = firstCard ? `card:${firstCard}` : "";
+      } else {
+        defaultSource = firstBankAcc ? `acc:${firstBankAcc}` : "";
+      }
+    } else if (modalTab === "ingreso") {
+      defaultSource =
+        ingresoMedio === "efectivo" && cashAccount
+          ? `acc:${cashAccount.id}`
+          : firstBankAcc
+            ? `acc:${firstBankAcc}`
+            : "";
+    } else if (modalTab === "transferencia" || modalTab === "retiro") {
+      if (transferenciaModo === "efectivo_cuenta") {
+        defaultSource = cashAccount ? `acc:${cashAccount.id}` : "";
+      } else {
+        defaultSource = firstBankAcc ? `acc:${firstBankAcc}` : "";
+      }
     }
 
+    const defaultCuentaDestino =
+      modalTab === "transferencia" || modalTab === "retiro"
+        ? transferenciaModo === "efectivo_cuenta"
+          ? firstBankAcc
+          : transferenciaModo === "cuentas"
+            ? secondBankAcc
+            : ""
+        : "";
+
     const clean: MovementFormState = {
-      modalTab,
+      modalTab: modalTab === "retiro" ? "transferencia" : modalTab,
       tipo,
+      gastoMedio,
+      ingresoMedio,
+      transferenciaModo,
+      bolsilloDireccion: "a_bolsillo",
       monto: "",
-      fecha: getTodayISO(),
+      fecha: today,
       sourceTarget: defaultSource,
-      cuentaDestinoId:
-        modalTab === "transferencia"
-          ? secondAcc
-          : modalTab === "retiro"
-            ? cashAcc
-            : "",
+      cuentaDestinoId: defaultCuentaDestino,
       bolsilloId: "ninguno",
       categoria:
-        modalTab === "ingreso"
+        preset?.categoria ??
+        (modalTab === "ingreso"
           ? "salario"
-          : modalTab === "transferencia"
+          : modalTab === "transferencia" || modalTab === "retiro"
             ? "transferencia"
-            : modalTab === "retiro"
-              ? "retiro"
-              : modalTab === "suscripcion"
-                ? "suscripciones"
-                : modalTab === "cuotas"
-                  ? "compras"
-                  : "alimentacion",
+            : "restaurante"),
       cuotasTarjeta: modalTab === "cuotas" ? 12 : 1,
       cuotasPagadasTarjeta: 0,
       tasaEATarjeta: 0,
@@ -1402,7 +1499,7 @@ export default function Home() {
       esPropia: true,
       amigoAsignado: "",
       suscripcionPeriodicidad: "mensual",
-      suscripcionDiaCobro: 1,
+      suscripcionDiaCobro: todayDay,
       yaIncluidoEnDeudaInicial: false,
       nota: "",
       textoOriginal: "",
@@ -1415,26 +1512,64 @@ export default function Home() {
 
   function openEditMovementModal(tx: Transaction) {
     setFormError(null);
+    const isCashOrigin = Boolean(
+      cashAccount && tx.cuentaId === cashAccount.id,
+    );
+    const pocketObj = tx.bolsilloId
+      ? summary?.pockets.find((p) => p.id === tx.bolsilloId)
+      : null;
+
+    let gastoMedio: "cuenta" | "tarjeta" | "efectivo" = "cuenta";
+    if (tx.tarjetaId) gastoMedio = "tarjeta";
+    else if (isCashOrigin) gastoMedio = "efectivo";
+
+    const ingresoMedio: "cuenta" | "efectivo" = isCashOrigin
+      ? "efectivo"
+      : "cuenta";
+
+    let transferenciaModo: "cuentas" | "cuenta_bolsillo" | "efectivo_cuenta" =
+      "cuentas";
+    let bolsilloDireccion: "a_bolsillo" | "desde_bolsillo" = "a_bolsillo";
+    if (tx.tipo === "transferencia") {
+      if (tx.bolsilloId && tx.cuentaId && !tx.cuentaDestinoId) {
+        transferenciaModo = "cuenta_bolsillo";
+        bolsilloDireccion = "a_bolsillo";
+      } else if (tx.bolsilloId && !tx.cuentaId && tx.cuentaDestinoId) {
+        transferenciaModo = "cuenta_bolsillo";
+        bolsilloDireccion = "desde_bolsillo";
+      } else if (isCashOrigin) {
+        transferenciaModo = "efectivo_cuenta";
+      }
+    }
+
     const sourceTarget =
       tx.tipo === "gasto"
         ? tx.tarjetaId
           ? `card:${tx.tarjetaId}`
-          : tx.bolsilloId
-            ? `pock:${tx.bolsilloId}`
+          : tx.bolsilloId && pocketObj
+            ? `acc:${pocketObj.cuentaId}`
             : tx.cuentaId
               ? `acc:${tx.cuentaId}`
               : ""
-        : (tx.cuentaId ?? "");
+        : tx.tipo === "transferencia" &&
+            transferenciaModo === "cuenta_bolsillo" &&
+            bolsilloDireccion === "desde_bolsillo"
+          ? `acc:${tx.cuentaDestinoId ?? ""}`
+          : tx.cuentaId
+            ? `acc:${tx.cuentaId}`
+            : "";
 
     const editState: MovementFormState = {
       id: tx.id,
       modalTab:
-        tx.tipo === "ingreso" ||
-        tx.tipo === "transferencia" ||
-        tx.tipo === "retiro"
+        tx.tipo === "ingreso" || tx.tipo === "transferencia"
           ? tx.tipo
           : "gasto",
-      tipo: tx.tipo,
+      tipo: tx.tipo === "retiro" ? "gasto" : tx.tipo,
+      gastoMedio,
+      ingresoMedio,
+      transferenciaModo,
+      bolsilloDireccion,
       monto: tx.monto,
       fecha: tx.fecha,
       sourceTarget,
@@ -1448,7 +1583,7 @@ export default function Home() {
       esPropia: true,
       amigoAsignado: "",
       suscripcionPeriodicidad: "mensual",
-      suscripcionDiaCobro: 1,
+      suscripcionDiaCobro: Number(tx.fecha.slice(8, 10)) || 1,
       yaIncluidoEnDeudaInicial: Boolean(tx.yaIncluidoEnDeudaInicial),
       nota: tx.nota ?? "",
       textoOriginal: tx.textoOriginal ?? "",
@@ -1495,9 +1630,11 @@ export default function Home() {
     const isCardPurchaseAtCuotasOrFriend =
       !txForm.id &&
       txForm.tipo === "gasto" &&
+      txForm.gastoMedio === "tarjeta" &&
+      !txForm.esGastoFijo &&
       (txForm.modalTab === "cuotas" ||
-        (txForm.sourceTarget.startsWith("card:") &&
-          (Number(txForm.cuotasTarjeta || 1) > 1 || !txForm.esPropia)));
+        Number(txForm.cuotasTarjeta || 1) > 1 ||
+        !txForm.esPropia);
 
     if (isCardPurchaseAtCuotasOrFriend) {
       let tarjetaId = txForm.sourceTarget.startsWith("card:")
@@ -1589,7 +1726,7 @@ export default function Home() {
             cuentaId: null,
             bolsilloId: null,
             cuentaDestinoId: null,
-            categoria: isAvance ? "avances" : txForm.categoria || "compras",
+            categoria: isAvance ? "avances" : txForm.categoria || "otros",
             nota:
               txForm.nota.trim() ||
               (isAvance ? "Avance en efectivo" : "Compra a cuotas"),
@@ -1620,45 +1757,109 @@ export default function Home() {
         (txForm.tipo === "gasto" && Boolean(txForm.esGastoFijo)));
 
     if (isSubscription) {
-      let tarjetaId = txForm.sourceTarget.startsWith("card:")
-        ? txForm.sourceTarget.slice(5)
-        : null;
-      let cuentaId = txForm.sourceTarget.startsWith("acc:")
-        ? txForm.sourceTarget.slice(4)
-        : null;
+      let tarjetaId: string | null = null;
+      let cuentaId: string | null = null;
+      let bolsilloId: string | null = null;
 
-      if (!tarjetaId && !cuentaId) {
-        if (summary?.cards[0]?.id) {
-          tarjetaId = summary.cards[0].id;
-        } else if (summary?.accounts[0]?.id) {
-          cuentaId = summary.accounts[0].id;
+      if (txForm.gastoMedio === "tarjeta") {
+        tarjetaId = txForm.sourceTarget.replace(/^card:/, "") || null;
+      } else if (txForm.gastoMedio === "efectivo") {
+        cuentaId = cashAccount?.id ?? null;
+      } else {
+        if (txForm.bolsilloId && txForm.bolsilloId !== "ninguno") {
+          bolsilloId = txForm.bolsilloId;
+        } else {
+          cuentaId = txForm.sourceTarget.replace(/^acc:/, "") || null;
         }
       }
 
-      if (!tarjetaId && !cuentaId) {
-        setFormError("Selecciona la tarjeta o cuenta para el cobro de la suscripción.");
+      if (!tarjetaId && !cuentaId && !bolsilloId) {
+        setFormError("Selecciona la cuenta, bolsillo o tarjeta para la factura fija.");
         setSaving(false);
         return;
       }
 
-      const isVariable = !txForm.monto || Number(txForm.monto) <= 0;
-      const billAmount = isVariable ? 0 : Number(txForm.monto);
+      const isCardSubscription = txForm.gastoMedio === "tarjeta";
+      const isVariable = !isCardSubscription && (!txForm.monto || Number(txForm.monto) <= 0);
+      const billAmount = isVariable ? 0 : Number(txForm.monto || 0);
+
+      if (isCardSubscription && billAmount <= 0) {
+        setFormError("Ingresa el valor de la suscripción para sumarlo a tu tarjeta de crédito.");
+        setSaving(false);
+        return;
+      }
+
+      // Validar saldo si se paga desde cuenta bancaria, bolsillo o efectivo
+      if (!isCardSubscription && !isVariable && billAmount > 0) {
+        if (txForm.gastoMedio === "efectivo") {
+          if (cashAccount && cashAccount.saldoActual < billAmount) {
+            setFormError(
+              `Tu efectivo en mano ($ ${formatWithThousandsDots(cashAccount.saldoActual)}) no alcanza para este gasto.`,
+            );
+            setSaving(false);
+            return;
+          }
+        } else if (bolsilloId) {
+          const pkt = (summary?.pockets ?? []).find((p) => p.id === bolsilloId);
+          if (pkt && pkt.saldoActual < billAmount) {
+            setFormError(
+              `El bolsillo "${pkt.nombre}" tiene $ ${formatWithThousandsDots(pkt.saldoActual)}, que es menor al gasto.`,
+            );
+            setSaving(false);
+            return;
+          }
+        } else if (cuentaId) {
+          const acc = bankAccountsOnly.find((a) => a.id === cuentaId);
+          if (acc && acc.saldoActual < billAmount) {
+            setFormError(
+              `El saldo libre de ${acc.nombre} ($ ${formatWithThousandsDots(acc.saldoActual)}) no alcanza para este gasto.`,
+            );
+            setSaving(false);
+            return;
+          }
+        }
+      }
+
       const paymentMonth = txForm.fecha.slice(0, 7);
+      const diaFechaGasto = Number(txForm.fecha.slice(8, 10)) || 1;
+
+      // En tarjeta de crédito el día de cobro SIEMPRE es el día en que se realizó el gasto.
+      // En cuenta bancaria / efectivo se usa el día de vencimiento ingresado por el usuario.
+      let diaCobroFinal = diaFechaGasto;
+      if (!isCardSubscription) {
+        const manualDueDay = Number(txForm.suscripcionDiaCobro);
+        if (!manualDueDay || manualDueDay < 1 || manualDueDay > 31) {
+          setFormError("Ingresa un día de vencimiento válido entre 1 y 31.");
+          setSaving(false);
+          return;
+        }
+        diaCobroFinal = manualDueDay;
+      }
+
+      const selectedCardForSub = tarjetaId
+        ? summary?.cards.find((c) => c.id === tarjetaId)
+        : null;
+      const extractoInfo = selectedCardForSub
+        ? getExtractoMonthInfo(txForm.fecha, selectedCardForSub.diaCorte)
+        : null;
 
       try {
-        // 1. Guardar en Facturas y Gastos Fijos (subscriptions)
+        // 1. Guardar en Facturas y Gastos Fijos / Suscripciones (subscriptions)
         const subRes = await fetch("/api/subscriptions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            nombre: txForm.nota.trim() || "Servicio Público",
+            nombre:
+              txForm.nota.trim() ||
+              (isCardSubscription ? "Suscripción Tarjeta" : "Gasto Fijo"),
             valor: billAmount,
             esVariable: isVariable,
             periodicidad: txForm.suscripcionPeriodicidad,
-            diaCobro: Number(txForm.suscripcionDiaCobro || 1),
+            diaCobro: diaCobroFinal,
             tarjetaId: tarjetaId || null,
             cuentaId: cuentaId || null,
-            categoria: txForm.categoria || "servicios",
+            bolsilloId: bolsilloId || null,
+            categoria: txForm.categoria || "otros",
             tipoGasto: "servicios",
             activa: true,
             ultimoMesPagado: isVariable ? null : paymentMonth,
@@ -1679,7 +1880,15 @@ export default function Home() {
         const subCreated = await subRes.json();
 
         // 2. Si no es variable (tenía monto > 0), guardar también en Movimientos
+        // En tarjeta de crédito esto suma automáticamente a la deuda, resta del cupo disponible
+        // y queda registrado en el acumulado del extracto del mes correspondiente.
         if (!isVariable) {
+          const txNotaFinal = isCardSubscription
+            ? `Suscripción: ${txForm.nota.trim() || "Cargo recurrente"}${
+                extractoInfo ? ` (Extracto ${extractoInfo.shortLabel})` : ""
+              }`
+            : `Pago factura: ${txForm.nota.trim() || "Gasto fijo"}`;
+
           const txRes = await fetch("/api/transactions", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1689,10 +1898,10 @@ export default function Home() {
               fecha: txForm.fecha,
               tarjetaId,
               cuentaId,
-              bolsilloId: null,
+              bolsilloId,
               cuentaDestinoId: null,
-              categoria: txForm.categoria || "servicios",
-              nota: `Pago factura: ${txForm.nota.trim() || "Gasto fijo"}`,
+              categoria: txForm.categoria || "otros",
+              nota: txNotaFinal,
               textoOriginal: txForm.textoOriginal.trim() || null,
               yaIncluidoEnDeudaInicial: txForm.yaIncluidoEnDeudaInicial,
             }),
@@ -1712,13 +1921,23 @@ export default function Home() {
 
         setTxModalOpen(false);
         setSaving(false);
-        if (isVariable) {
+        if (isCardSubscription) {
           showToast(
             "saved",
-            "¡Factura variable guardada! Aparecerá en Inicio lista para que ingreses el valor cuando toque pagarla.",
+            `¡Suscripción ${txForm.suscripcionPeriodicidad} registrada (cobro día ${diaCobroFinal}${
+              extractoInfo ? ` · Extracto ${extractoInfo.shortLabel}` : ""
+            })!`,
+          );
+        } else if (isVariable) {
+          showToast(
+            "saved",
+            `¡Factura variable guardada con vencimiento el día ${diaCobroFinal} de cada mes!`,
           );
         } else {
-          showToast("saved", "¡Gasto fijo y pago registrados con éxito!");
+          showToast(
+            "saved",
+            `¡Gasto fijo registrado con vencimiento el día ${diaCobroFinal} de cada mes!`,
+          );
         }
         await loadData();
         return;
@@ -1731,38 +1950,121 @@ export default function Home() {
     }
 
     // =========================================================================
-    // CASO 3: GASTO NORMAL, INGRESO, TRANSFERENCIA O RETIRO
+    // CASO 3: GASTO NORMAL, INGRESO O TRANSFERENCIA
     // =========================================================================
     let cuentaId: string | null = null;
+    let cuentaDestinoId: string | null = null;
     let tarjetaId: string | null = null;
-    let bolsilloId: string | null =
-      txForm.bolsilloId && txForm.bolsilloId !== "ninguno"
-        ? txForm.bolsilloId
-        : null;
+    let bolsilloId: string | null = null;
+    const montoNum = Number(txForm.monto || 0);
 
     if (txForm.tipo === "gasto") {
-      if (txForm.sourceTarget.startsWith("card:")) {
-        tarjetaId = txForm.sourceTarget.slice(5);
-      } else if (txForm.sourceTarget.startsWith("pock:")) {
-        bolsilloId = txForm.sourceTarget.slice(5);
-      } else if (txForm.sourceTarget.startsWith("acc:")) {
-        cuentaId = txForm.sourceTarget.slice(4);
+      if (txForm.gastoMedio === "tarjeta") {
+        tarjetaId = txForm.sourceTarget.replace(/^card:/, "") || null;
+      } else if (txForm.gastoMedio === "efectivo") {
+        if (!cashAccount) {
+          setFormError("No se encontró tu cuenta de Efectivo en mano.");
+          setSaving(false);
+          return;
+        }
+        cuentaId = cashAccount.id;
       } else {
-        cuentaId = txForm.sourceTarget || null;
+        // Cuenta bancaria o bolsillo de esa cuenta
+        const selectedAccId = txForm.sourceTarget.replace(/^acc:/, "") || "";
+        const selectedAcc = summary?.accounts.find((a) => a.id === selectedAccId);
+        const usingPocket = Boolean(
+          txForm.bolsilloId && txForm.bolsilloId !== "ninguno",
+        );
+
+        if (usingPocket) {
+          const chosenPocket = summary?.pockets.find(
+            (p) => p.id === txForm.bolsilloId,
+          );
+          if (!txForm.id && chosenPocket && chosenPocket.saldoActual < montoNum) {
+            setFormError(
+              `El bolsillo ${chosenPocket.nombre} solo tiene $ ${formatWithThousandsDots(chosenPocket.saldoActual)}, no alcanza para este gasto.`,
+            );
+            setSaving(false);
+            return;
+          }
+          bolsilloId = txForm.bolsilloId;
+          cuentaId = null;
+        } else {
+          if (!txForm.id && selectedAcc && selectedAcc.saldoActual < montoNum) {
+            const pockAlcanza = summary?.pockets.find(
+              (p) => p.cuentaId === selectedAcc.id && p.saldoActual >= montoNum,
+            );
+            setFormError(
+              pockAlcanza
+                ? `Saldo insuficiente en ${selectedAcc.nombre}. Te sugerimos pagarlo desde tu bolsillo "${pockAlcanza.nombre}".`
+                : `Ni ${selectedAcc.nombre} ni sus bolsillos alcanzan para este gasto. Selecciona otra cuenta bancaria.`,
+            );
+            setSaving(false);
+            return;
+          }
+          cuentaId = selectedAccId || null;
+          bolsilloId = null;
+        }
       }
-    } else {
-      cuentaId = txForm.sourceTarget.replace(/^acc:/, "") || null;
+    } else if (txForm.tipo === "ingreso") {
+      if (txForm.ingresoMedio === "efectivo") {
+        if (!cashAccount) {
+          setFormError("No se encontró tu cuenta de Efectivo en mano.");
+          setSaving(false);
+          return;
+        }
+        cuentaId = cashAccount.id;
+        bolsilloId = null;
+      } else {
+        cuentaId = txForm.sourceTarget.replace(/^acc:/, "") || null;
+        bolsilloId =
+          txForm.bolsilloId && txForm.bolsilloId !== "ninguno"
+            ? txForm.bolsilloId
+            : null;
+      }
+    } else if (txForm.tipo === "transferencia") {
+      if (txForm.transferenciaModo === "cuenta_bolsillo") {
+        const bankId = txForm.sourceTarget.replace(/^acc:/, "") || null;
+        const pockId =
+          txForm.bolsilloId && txForm.bolsilloId !== "ninguno"
+            ? txForm.bolsilloId
+            : null;
+        if (!bankId || !pockId) {
+          setFormError("Selecciona la cuenta bancaria y el bolsillo para transferir.");
+          setSaving(false);
+          return;
+        }
+        if (txForm.bolsilloDireccion === "a_bolsillo") {
+          cuentaId = bankId;
+          bolsilloId = pockId;
+          cuentaDestinoId = null;
+        } else {
+          cuentaId = null;
+          bolsilloId = pockId;
+          cuentaDestinoId = bankId;
+        }
+      } else if (txForm.transferenciaModo === "efectivo_cuenta") {
+        if (!cashAccount) {
+          setFormError("No se encontró tu cuenta de Efectivo en mano.");
+          setSaving(false);
+          return;
+        }
+        cuentaId = cashAccount.id;
+        cuentaDestinoId = txForm.cuentaDestinoId || null;
+        bolsilloId = null;
+      } else {
+        cuentaId = txForm.sourceTarget.replace(/^acc:/, "") || null;
+        cuentaDestinoId = txForm.cuentaDestinoId || null;
+        bolsilloId = null;
+      }
     }
 
     const payload = {
       tipo: txForm.tipo,
-      monto: Number(txForm.monto),
+      monto: montoNum,
       fecha: txForm.fecha,
       cuentaId,
-      cuentaDestinoId:
-        txForm.tipo === "transferencia" || txForm.tipo === "retiro"
-          ? txForm.cuentaDestinoId || null
-          : null,
+      cuentaDestinoId,
       tarjetaId,
       bolsilloId,
       categoria: txForm.categoria,
@@ -1959,7 +2261,14 @@ export default function Home() {
 
   const filteredTransactions = React.useMemo(() => {
     return transactions.filter((tx) => {
-      if (filterType !== "todos" && tx.tipo !== filterType) return false;
+      if (filterType !== "todos") {
+        if (filterType === "retiro") {
+          if (tx.tipo !== "retiro" && tx.categoria !== "retiro_efectivo")
+            return false;
+        } else if (tx.tipo !== filterType) {
+          return false;
+        }
+      }
       if (filterCategory !== "todas" && tx.categoria !== filterCategory)
         return false;
       if (filterAccountOrCard !== "todos") {
@@ -2570,8 +2879,22 @@ export default function Home() {
                     summary?.totals.saldoTotalCuentas ?? 0,
                   )}
                 </p>
+                {cashAccount && (
+                  <p className="mt-1 text-[11px] text-emerald-200/80">
+                    Bancos: ${" "}
+                    {formatWithThousandsDots(
+                      Math.max(
+                        0,
+                        (summary?.totals.saldoTotalCuentas ?? 0) -
+                          cashAccount.saldoActual,
+                      ),
+                    )}{" "}
+                    · Efectivo: ${" "}
+                    {formatWithThousandsDots(cashAccount.saldoActual)}
+                  </p>
+                )}
                 <p className="mt-3 border-t border-white/10 pt-2.5 text-[11px] text-emerald-300">
-                  Ver mis cuentas de ahorros →
+                  Ver mis cuentas y efectivo →
                 </p>
               </button>
 
@@ -2639,6 +2962,72 @@ export default function Home() {
                 >
                   + Registrar gasto
                 </button>
+              </div>
+            </section>
+          )}
+
+          {/* TARJETA DE CONTROL DE EFECTIVO EN MANO EN INICIO */}
+          {activeView === "resumen" && cashAccount && (
+            <section className="flex flex-col gap-3 rounded-3xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-card p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                  <Banknote className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                      Efectivo en mano
+                    </span>
+                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                      Lo que deberías tener
+                    </span>
+                  </div>
+                  <p className="mt-0.5 font-mono text-xl font-bold text-foreground">
+                    $ {formatWithThousandsDots(cashAccount.saldoActual)}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Se actualiza con tus gastos en efectivo, retiros, ingresos en efectivo y depósitos a bancos.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-xl border-rose-500/30 bg-card text-xs text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
+                  onClick={() =>
+                    openNewMovementModal("gasto", { gastoMedio: "efectivo" })
+                  }
+                >
+                  <TrendingDown className="h-3.5 w-3.5" />
+                  Gastar efectivo
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-xl border-emerald-500/30 bg-card text-xs text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400"
+                  onClick={() =>
+                    openNewMovementModal("ingreso", {
+                      ingresoMedio: "efectivo",
+                    })
+                  }
+                >
+                  <TrendingUp className="h-3.5 w-3.5" />
+                  Recibir efectivo
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-xl border-indigo-500/30 bg-card text-xs text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-400"
+                  onClick={() =>
+                    openNewMovementModal("transferencia", {
+                      transferenciaModo: "efectivo_cuenta",
+                    })
+                  }
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5" />
+                  Consignar a banco
+                </Button>
               </div>
             </section>
           )}
@@ -2960,7 +3349,13 @@ export default function Home() {
                                 $ {formatWithThousandsDots(item.cuotaSugeridaAmigo)}
                               </span>
                               <span className="block text-[9px] text-muted-foreground">
-                                Cuota {item.cuotaActualNumero}/{item.cuotasAcordadas}
+                                Cuota {item.cuotaActualNumero}/{item.cuotasAcordadas} ·{" "}
+                                {item.cuotasPagadas ?? 0} pagas · Faltan{" "}
+                                {item.cuotasPendientes ??
+                                  Math.max(
+                                    0,
+                                    item.cuotasAcordadas - (item.cuotasPagadas ?? 0),
+                                  )}
                               </span>
                             </div>
                             <button
@@ -3559,6 +3954,25 @@ export default function Home() {
                                   </div>
                                 ) : null}
 
+                                {card.consumosCicloActual > 0 && (
+                                  <div className="flex items-center justify-between rounded-xl bg-sky-400/20 px-3 py-1.5 text-[11px]">
+                                    <span className="text-sky-100">
+                                      Extracto{" "}
+                                      {formatYearMonthLabel(
+                                        card.proximoExtractoMes,
+                                        true,
+                                      )}{" "}
+                                      (corte {card.diaCorte}):
+                                    </span>
+                                    <span className="font-mono font-bold text-sky-100">
+                                      + ${" "}
+                                      {formatWithThousandsDots(
+                                        card.consumosCicloActual,
+                                      )}
+                                    </span>
+                                  </div>
+                                )}
+
                                 <div className="h-2 w-full overflow-hidden rounded-full bg-white/15">
                                   <div
                                     className={cn(
@@ -3930,10 +4344,12 @@ export default function Home() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => openNewMovementModal("retiro")}
+                  onClick={() =>
+                    openNewMovementModal("gasto", { gastoMedio: "efectivo" })
+                  }
                 >
                   <Banknote className="h-3.5 w-3.5 text-amber-500" />
-                  Retiro
+                  Gasto en Efectivo
                 </Button>
               </div>
             </div>
@@ -4207,23 +4623,27 @@ export default function Home() {
                 : activeMovementFlow === "ingreso"
                   ? "Registrar Ingreso de Dinero"
                   : activeMovementFlow === "transferencia"
-                    ? txForm.tipo === "retiro"
-                      ? "Retiro a Efectivo"
-                      : "Transferir entre Cuentas"
+                    ? txForm.transferenciaModo === "cuenta_bolsillo"
+                      ? "Transferir Cuenta ↔ Bolsillo"
+                      : txForm.transferenciaModo === "efectivo_cuenta"
+                        ? "Depositar Efectivo a Cuenta"
+                        : "Transferir entre Cuentas"
                     : txForm.esGastoFijo
                       ? "Nueva Factura o Gasto Fijo Mensual"
-                      : txForm.sourceTarget.startsWith("card:") && Number(txForm.cuotasTarjeta || 1) > 1
+                      : txForm.gastoMedio === "tarjeta" && Number(txForm.cuotasTarjeta || 1) > 1
                         ? "Nueva Compra a Cuotas con Tarjeta"
-                        : "Registrar Nuevo Gasto"
+                        : txForm.gastoMedio === "efectivo"
+                          ? "Registrar Gasto en Efectivo"
+                          : "Registrar Nuevo Gasto"
             }
             description={
               isEditing
                 ? "Modifica los detalles del movimiento seleccionado."
                 : activeMovementFlow === "ingreso"
-                  ? "Suma saldo a tus cuentas de ahorros, billeteras o aparta en bolsillos."
+                  ? "Registra entradas de dinero en tus cuentas bancarias o en efectivo."
                   : activeMovementFlow === "transferencia"
-                    ? "Mueve tu dinero entre cuentas o retira a efectivo sin cuotas ni intereses."
-                    : "Compras de contado, compras a cuotas o facturas recurrentes en un solo formulario ágil."
+                    ? "Mueve tu dinero entre cuentas, hacia/desde bolsillos o deposita efectivo."
+                    : "Elige el medio de pago, ingresa el monto y clasifica tu gasto."
             }
           >
             <form onSubmit={handleSaveTransaction} className="space-y-4">
@@ -4233,16 +4653,31 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => {
+                      const firstBank = bankAccountsOnly[0]?.id ?? "";
                       setTxForm((prev) => ({
                         ...prev,
                         modalTab: "gasto",
                         tipo: "gasto",
+                        gastoMedio: prev.gastoMedio || "cuenta",
+                        sourceTarget:
+                          prev.gastoMedio === "tarjeta"
+                            ? summary?.cards[0]?.id
+                              ? `card:${summary.cards[0].id}`
+                              : ""
+                            : prev.gastoMedio === "efectivo"
+                              ? cashAccount
+                                ? `acc:${cashAccount.id}`
+                                : ""
+                              : firstBank
+                                ? `acc:${firstBank}`
+                                : "",
+                        bolsilloId: "ninguno",
                         categoria:
                           prev.categoria === "salario" ||
                           prev.categoria === "honorarios" ||
                           prev.categoria === "transferencia" ||
                           prev.categoria === "retiro"
-                            ? "d1"
+                            ? "restaurante"
                             : prev.categoria,
                       }));
                     }}
@@ -4260,16 +4695,13 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => {
-                      const firstAcc = summary?.accounts[0]?.id ?? "";
+                      const firstBank = bankAccountsOnly[0]?.id ?? "";
                       setTxForm((prev) => ({
                         ...prev,
                         modalTab: "ingreso",
                         tipo: "ingreso",
-                        sourceTarget: prev.sourceTarget.startsWith("acc:")
-                          ? prev.sourceTarget
-                          : firstAcc
-                            ? `acc:${firstAcc}`
-                            : "",
+                        ingresoMedio: "cuenta",
+                        sourceTarget: firstBank ? `acc:${firstBank}` : "",
                         categoria: "salario",
                         bolsilloId: "ninguno",
                       }));
@@ -4288,15 +4720,18 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => {
-                      const firstAcc = summary?.accounts[0]?.id ?? "";
-                      const secondAcc =
-                        summary?.accounts.find((a) => a.id !== firstAcc)?.id ?? "";
+                      const firstBank = bankAccountsOnly[0]?.id ?? "";
+                      const secondBank =
+                        bankAccountsOnly.find((a) => a.id !== firstBank)?.id ?? "";
                       setTxForm((prev) => ({
                         ...prev,
                         modalTab: "transferencia",
                         tipo: "transferencia",
-                        sourceTarget: firstAcc ? `acc:${firstAcc}` : "",
-                        cuentaDestinoId: secondAcc,
+                        transferenciaModo: "cuentas",
+                        bolsilloDireccion: "a_bolsillo",
+                        sourceTarget: firstBank ? `acc:${firstBank}` : "",
+                        cuentaDestinoId: secondBank,
+                        bolsilloId: "ninguno",
                         categoria: "transferencia",
                       }));
                     }}
@@ -4313,25 +4748,284 @@ export default function Home() {
                 </div>
               )}
 
-              {/* Monto y Fecha (Compartido para todos los flujos) */}
+              {/* PASO 1 DE GASTO: Elegir Cuenta bancaria, Tarjeta de crédito o Efectivo ANTES del monto */}
+              {activeMovementFlow === "gasto" && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground">
+                    1. ¿Cómo realizaste este gasto? *
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-muted/50 p-1 border border-border/60">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstBank = bankAccountsOnly[0]?.id ?? "";
+                        setTxForm((prev) => ({
+                          ...prev,
+                          gastoMedio: "cuenta",
+                          sourceTarget:
+                            prev.sourceTarget.startsWith("acc:") &&
+                            bankAccountsOnly.some(
+                              (a) => `acc:${a.id}` === prev.sourceTarget,
+                            )
+                              ? prev.sourceTarget
+                              : firstBank
+                                ? `acc:${firstBank}`
+                                : "",
+                          bolsilloId: "ninguno",
+                          cuotasTarjeta: 1,
+                          tasaEATarjeta: 0,
+                          esPropia: true,
+                        }));
+                      }}
+                      className={cn(
+                        "flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-xs font-semibold transition-all cursor-pointer",
+                        txForm.gastoMedio === "cuenta"
+                          ? "bg-card text-emerald-600 dark:text-emerald-400 shadow-xs font-bold border border-emerald-500/30"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <Landmark className="h-3.5 w-3.5 shrink-0" />
+                      <span>Cuenta</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstCard = summary?.cards[0]?.id ?? "";
+                        setTxForm((prev) => ({
+                          ...prev,
+                          gastoMedio: "tarjeta",
+                          sourceTarget:
+                            prev.sourceTarget.startsWith("card:")
+                              ? prev.sourceTarget
+                              : firstCard
+                                ? `card:${firstCard}`
+                                : "",
+                          bolsilloId: "ninguno",
+                        }));
+                      }}
+                      className={cn(
+                        "flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-xs font-semibold transition-all cursor-pointer",
+                        txForm.gastoMedio === "tarjeta"
+                          ? "bg-card text-amber-600 dark:text-amber-400 shadow-xs font-bold border border-amber-500/30"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <CreditCard className="h-3.5 w-3.5 shrink-0" />
+                      <span>Tarjeta</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTxForm((prev) => ({
+                          ...prev,
+                          gastoMedio: "efectivo",
+                          sourceTarget: cashAccount ? `acc:${cashAccount.id}` : "",
+                          bolsilloId: "ninguno",
+                          cuotasTarjeta: 1,
+                          tasaEATarjeta: 0,
+                          esPropia: true,
+                          categoria:
+                            prev.categoria === "retiro_efectivo"
+                              ? "restaurante"
+                              : prev.categoria,
+                        }));
+                      }}
+                      className={cn(
+                        "flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-xs font-semibold transition-all cursor-pointer",
+                        txForm.gastoMedio === "efectivo"
+                          ? "bg-card text-teal-600 dark:text-teal-400 shadow-xs font-bold border border-teal-500/30"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <Banknote className="h-3.5 w-3.5 shrink-0" />
+                      <span>Efectivo</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* PASO 1 DE INGRESO: Elegir Cuenta bancaria o Efectivo */}
+              {activeMovementFlow === "ingreso" && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground">
+                    1. ¿Dónde recibiste el dinero? *
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-muted/50 p-1 border border-border/60">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstBank = bankAccountsOnly[0]?.id ?? "";
+                        setTxForm((prev) => ({
+                          ...prev,
+                          ingresoMedio: "cuenta",
+                          sourceTarget: firstBank ? `acc:${firstBank}` : "",
+                          bolsilloId: "ninguno",
+                        }));
+                      }}
+                      className={cn(
+                        "flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-xs font-semibold transition-all cursor-pointer",
+                        txForm.ingresoMedio === "cuenta"
+                          ? "bg-card text-emerald-600 dark:text-emerald-400 shadow-xs font-bold border border-emerald-500/30"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <Landmark className="h-3.5 w-3.5 shrink-0" />
+                      <span>Cuenta bancaria</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTxForm((prev) => ({
+                          ...prev,
+                          ingresoMedio: "efectivo",
+                          sourceTarget: cashAccount ? `acc:${cashAccount.id}` : "",
+                          bolsilloId: "ninguno",
+                        }));
+                      }}
+                      className={cn(
+                        "flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-xs font-semibold transition-all cursor-pointer",
+                        txForm.ingresoMedio === "efectivo"
+                          ? "bg-card text-teal-600 dark:text-teal-400 shadow-xs font-bold border border-teal-500/30"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <Banknote className="h-3.5 w-3.5 shrink-0" />
+                      <span>Efectivo en mano</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* PASO 1 DE TRANSFERENCIA: Entre Cuentas, Cuenta ↔ Bolsillo o Efectivo → Cuenta */}
+              {activeMovementFlow === "transferencia" && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground">
+                    1. Tipo de transferencia *
+                  </label>
+                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted/60 p-1 border border-border/50">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstBank = bankAccountsOnly[0]?.id ?? "";
+                        const secondBank =
+                          bankAccountsOnly.find((a) => a.id !== firstBank)?.id ?? "";
+                        setTxForm((prev) => ({
+                          ...prev,
+                          transferenciaModo: "cuentas",
+                          sourceTarget: firstBank ? `acc:${firstBank}` : "",
+                          cuentaDestinoId: secondBank,
+                          bolsilloId: "ninguno",
+                        }));
+                      }}
+                      className={cn(
+                        "rounded-lg py-1.5 px-1.5 text-[11px] sm:text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1",
+                        txForm.transferenciaModo === "cuentas"
+                          ? "bg-card text-foreground shadow-xs font-bold"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <ArrowLeftRight className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+                      <span>Entre Cuentas</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstBank = bankAccountsOnly[0]?.id ?? "";
+                        const firstPock =
+                          summary?.pockets.find((p) => p.cuentaId === firstBank)?.id ??
+                          summary?.pockets[0]?.id ??
+                          "ninguno";
+                        const ownerBank =
+                          summary?.pockets.find((p) => p.id === firstPock)?.cuentaId ??
+                          firstBank;
+                        setTxForm((prev) => ({
+                          ...prev,
+                          transferenciaModo: "cuenta_bolsillo",
+                          bolsilloDireccion: "a_bolsillo",
+                          sourceTarget: ownerBank ? `acc:${ownerBank}` : "",
+                          bolsilloId: firstPock,
+                          cuentaDestinoId: "",
+                        }));
+                      }}
+                      className={cn(
+                        "rounded-lg py-1.5 px-1.5 text-[11px] sm:text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1",
+                        txForm.transferenciaModo === "cuenta_bolsillo"
+                          ? "bg-card text-foreground shadow-xs font-bold"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <PiggyBank className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
+                      <span>Cuenta ↔ Bolsillo</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstBank = bankAccountsOnly[0]?.id ?? "";
+                        setTxForm((prev) => ({
+                          ...prev,
+                          transferenciaModo: "efectivo_cuenta",
+                          sourceTarget: cashAccount ? `acc:${cashAccount.id}` : "",
+                          cuentaDestinoId: firstBank,
+                          bolsilloId: "ninguno",
+                        }));
+                      }}
+                      className={cn(
+                        "rounded-lg py-1.5 px-1.5 text-[11px] sm:text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1",
+                        txForm.transferenciaModo === "efectivo_cuenta"
+                          ? "bg-card text-foreground shadow-xs font-bold"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <Banknote className="h-3.5 w-3.5 text-teal-500 shrink-0" />
+                      <span>Efectivo → Cuenta</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* PASO 2: Monto y Fecha (Justo después de elegir el medio) */}
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-foreground flex items-center justify-between">
                     <span>
                       {activeMovementFlow === "ingreso"
-                        ? "Monto del ingreso *"
+                        ? "2. Monto del ingreso *"
                         : activeMovementFlow === "transferencia"
-                          ? "Monto a transferir *"
+                          ? "2. Monto a transferir *"
                           : txForm.esGastoFijo
-                            ? "Valor de la factura (Opcional si es variable)"
-                            : "Monto del gasto *"}
+                            ? "2. Valor de la factura (Opcional si es variable)"
+                            : "2. Monto del gasto *"}
                     </span>
                     <span className="text-[10px] text-muted-foreground font-normal">COP ($)</span>
                   </label>
                   <CurrencyInput
                     value={txForm.monto}
                     onChange={(val) =>
-                      setTxForm((prev) => ({ ...prev, monto: val }))
+                      setTxForm((prev) => {
+                        const nextMonto = Number(val || 0);
+                        // Si tenía un bolsillo seleccionado en gasto pero el nuevo monto supera su saldo, lo limpia
+                        let nextBolsillo = prev.bolsilloId;
+                        if (
+                          prev.tipo === "gasto" &&
+                          prev.gastoMedio === "cuenta" &&
+                          nextBolsillo &&
+                          nextBolsillo !== "ninguno" &&
+                          nextMonto > 0
+                        ) {
+                          const p = summary?.pockets.find(
+                            (pk) => pk.id === nextBolsillo,
+                          );
+                          if (p && p.saldoActual < nextMonto) {
+                            nextBolsillo = "ninguno";
+                          }
+                        }
+                        return { ...prev, monto: val, bolsilloId: nextBolsillo };
+                      })
                     }
                     placeholder={txForm.esGastoFijo ? "0 (dejar en 0 o vacío si varía cada mes)" : "150.000"}
                     required={!txForm.esGastoFijo}
@@ -4345,12 +5039,16 @@ export default function Home() {
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-foreground">
-                    {txForm.esGastoFijo ? "Fecha del primer pago" : "Fecha"}
+                    {txForm.esGastoFijo ? "Fecha (define día de cobro)" : "Fecha"}
                   </label>
                   <DatePicker
                     value={txForm.fecha}
                     onChange={(val) =>
-                      setTxForm((prev) => ({ ...prev, fecha: val }))
+                      setTxForm((prev) => ({
+                        ...prev,
+                        fecha: val,
+                        suscripcionDiaCobro: Number(val.slice(8, 10)) || prev.suscripcionDiaCobro,
+                      }))
                     }
                   />
                 </div>
@@ -4358,6 +5056,9 @@ export default function Home() {
 
               {/* Aviso en tiempo real de tope 4x1000 para cuentas de Bajo Monto */}
               {activeMovementFlow !== "ingreso" &&
+                ((activeMovementFlow === "gasto" && txForm.gastoMedio === "cuenta") ||
+                  (activeMovementFlow === "transferencia" &&
+                    txForm.transferenciaModo === "cuentas")) &&
                 txForm.sourceTarget.startsWith("acc:") &&
                 (() => {
                   const accId = txForm.sourceTarget.slice(4);
@@ -4410,224 +5111,396 @@ export default function Home() {
                 })()}
 
               {/* ============================================================= */}
-              {/* FLUJO 1: GASTO (Contado, Tarjeta con Cuotas, Amigos o Fijo)   */}
+              {/* FLUJO 1: GASTO (Cuenta + Bolsillo, Tarjeta de Crédito o Efectivo) */}
               {/* ============================================================= */}
-              {activeMovementFlow === "gasto" && (
+              {activeMovementFlow === "gasto" && (() => {
+                const montoNum = Number(txForm.monto || 0);
+                const selectedBankId = txForm.sourceTarget.replace(/^acc:/, "");
+                const selectedBankAcc = bankAccountsOnly.find(
+                  (a) => a.id === selectedBankId,
+                );
+                const selectedCardId = txForm.sourceTarget.replace(/^card:/, "");
+                const selectedCardObj = (summary?.cards ?? []).find(
+                  (c) => c.id === selectedCardId,
+                );
+                const cardExtractoInfo = selectedCardObj
+                  ? getExtractoMonthInfo(txForm.fecha, selectedCardObj.diaCorte)
+                  : null;
+                const pocketsOfAccount = (summary?.pockets ?? []).filter(
+                  (p) => p.cuentaId === selectedBankId,
+                );
+                const hasPockets = pocketsOfAccount.length > 0;
+                const usingPocket = Boolean(
+                  txForm.bolsilloId && txForm.bolsilloId !== "ninguno",
+                );
+                const affordablePockets = pocketsOfAccount.filter(
+                  (p) => p.saldoActual >= montoNum,
+                );
+                const accountInsufficient =
+                  !isEditing &&
+                  txForm.gastoMedio === "cuenta" &&
+                  !usingPocket &&
+                  montoNum > 0 &&
+                  selectedBankAcc !== undefined &&
+                  selectedBankAcc.saldoActual < montoNum;
+
+                const gastoPocketOptions: SelectOption[] = [
+                  {
+                    value: "ninguno",
+                    label: "Usar saldo libre de la cuenta",
+                    description: selectedBankAcc
+                      ? `Disponible: $ ${formatWithThousandsDots(selectedBankAcc.saldoActual)}`
+                      : "Descontar directo de la cuenta",
+                    icon: <Landmark className="h-4 w-4" />,
+                  },
+                  ...pocketsOfAccount.map((p) => {
+                    const cantAfford = montoNum > 0 && p.saldoActual < montoNum;
+                    return {
+                      value: p.id,
+                      label: p.nombre,
+                      description: cantAfford
+                        ? `Saldo insuficiente ($ ${formatWithThousandsDots(p.saldoActual)})`
+                        : `Disponible: $ ${formatWithThousandsDots(p.saldoActual)}`,
+                      badge: cantAfford ? "Insuficiente" : "Bolsillo",
+                      icon: <PiggyBank className="h-4 w-4" />,
+                      disabled: cantAfford,
+                    };
+                  }),
+                ];
+
+                const gastoCategoryOptions =
+                  txForm.gastoMedio === "efectivo"
+                    ? allCategoryOptions.filter((c) => c.value !== "retiro_efectivo")
+                    : allCategoryOptions;
+
+                return (
                 <div className="space-y-3.5">
-                  <div className="grid gap-3.5 sm:grid-cols-2">
+                  {/* Origen según medio elegido */}
+                  {txForm.gastoMedio === "cuenta" && (
+                    <div className="space-y-2.5">
+                      <div className="grid gap-3.5 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-foreground">
+                            3. Cuenta bancaria *
+                          </label>
+                          <SearchableSelect
+                            options={bankAccountSelectOptions}
+                            value={selectedBankId}
+                            onChange={(val) =>
+                              setTxForm((prev) => ({
+                                ...prev,
+                                sourceTarget: `acc:${val}`,
+                                bolsilloId: "ninguno",
+                              }))
+                            }
+                            placeholder="Selecciona cuenta bancaria..."
+                            searchPlaceholder="Buscar Davivienda, Nequi..."
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-foreground">
+                            Bolsillo de esta cuenta
+                          </label>
+                          {!hasPockets ? (
+                            <div className="flex h-10 w-full items-center rounded-xl border border-dashed border-border/80 bg-muted/40 px-3 text-xs text-muted-foreground">
+                              Esta cuenta no tiene bolsillos disponibles
+                            </div>
+                          ) : (
+                            <SearchableSelect
+                              options={gastoPocketOptions}
+                              value={txForm.bolsilloId}
+                              onChange={(val) =>
+                                setTxForm((prev) => ({ ...prev, bolsilloId: val }))
+                              }
+                              placeholder="Usar saldo libre de la cuenta"
+                              searchPlaceholder="Buscar bolsillo..."
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Validación inteligente de saldo de cuenta vs bolsillos */}
+                      {accountInsufficient && selectedBankAcc && (
+                        affordablePockets.length > 0 ? (
+                          <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-2">
+                            <p className="leading-relaxed">
+                              ⚠️ El saldo libre de <strong>{selectedBankAcc.nombre}</strong> (
+                              <strong>$ {formatWithThousandsDots(selectedBankAcc.saldoActual)}</strong>
+                              ) es menor que el gasto. Te sugerimos pagarlo desde tu bolsillo{" "}
+                              <strong>{affordablePockets[0].nombre}</strong> (
+                              <strong>$ {formatWithThousandsDots(affordablePockets[0].saldoActual)}</strong>{" "}
+                              disponibles).
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setTxForm((prev) => ({
+                                  ...prev,
+                                  bolsilloId: affordablePockets[0].id,
+                                }))
+                              }
+                              className="rounded-xl bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-500 cursor-pointer"
+                            >
+                              Pagar desde bolsillo &ldquo;{affordablePockets[0].nombre}&rdquo;
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-3 text-xs text-rose-800 dark:text-rose-200">
+                            ⛔ Ni <strong>{selectedBankAcc.nombre}</strong> (
+                            <strong>$ {formatWithThousandsDots(selectedBankAcc.saldoActual)}</strong>
+                            ) ni sus bolsillos tienen saldo suficiente para este gasto.{" "}
+                            <strong>Selecciona otra cuenta bancaria.</strong>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  )}
+
+                  {txForm.gastoMedio === "tarjeta" && (
                     <div className="space-y-1.5">
                       <label className="text-xs font-semibold text-foreground">
-                        ¿Con qué pagaste? (Cuenta, Bolsillo o Tarjeta) *
+                        3. Tarjeta de crédito *
                       </label>
                       <SearchableSelect
-                        options={paymentSourceOptions}
+                        options={cardOnlyOptions}
                         value={txForm.sourceTarget}
                         onChange={(val) =>
                           setTxForm((prev) => ({
                             ...prev,
                             sourceTarget: val,
-                            cuotasTarjeta: val.startsWith("card:") ? prev.cuotasTarjeta : 1,
-                            tasaEATarjeta: val.startsWith("card:") ? prev.tasaEATarjeta : 0,
                           }))
                         }
-                        placeholder="Selecciona cuenta, bolsillo o tarjeta..."
-                        searchPlaceholder="Buscar cuenta, bolsillo o tarjeta..."
+                        placeholder="Selecciona tarjeta de crédito..."
+                        searchPlaceholder="Buscar Davivienda, Rappi..."
                       />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-foreground">
-                          Categoría o Comercio
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setCategoryModalOpen(true)}
-                          className="text-[11px] font-semibold text-emerald-600 hover:underline dark:text-emerald-400 cursor-pointer"
-                        >
-                          + Personalizar
-                        </button>
-                      </div>
-                      <SearchableSelect
-                        options={allCategoryOptions}
-                        value={txForm.categoria}
-                        onChange={(val) =>
-                          setTxForm((prev) => ({ ...prev, categoria: val }))
-                        }
-                        searchPlaceholder="Buscar D1, Ara, Éxito, Simona, Gasolina..."
-                      />
-                    </div>
-                  </div>
-
-                  {/* Panel de Opciones de Tarjeta de Crédito si el origen es tarjeta */}
-                  {txForm.sourceTarget.startsWith("card:") ? (
-                    <div className="space-y-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3.5 dark:bg-amber-500/10">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <CreditCard className="h-4 w-4 text-amber-500" />
-                          <span className="text-xs font-bold text-foreground">
-                            Opciones de Tarjeta de Crédito
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
-                          {Number(txForm.cuotasTarjeta || 1) === 1
-                            ? "1 cuota (De contado · Sin intereses)"
-                            : `${txForm.cuotasTarjeta} cuotas (Con amortización)`}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2.5">
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-semibold text-foreground">
-                            ¿A cuántas cuotas?
-                          </label>
-                          <NumberInput
-                            value={txForm.cuotasTarjeta}
-                            onChange={(val) =>
-                              setTxForm((prev) => ({ ...prev, cuotasTarjeta: val }))
-                            }
-                            maxDigits={3}
-                            placeholder="1"
-                            suffix="cuotas"
-                          />
-                        </div>
-
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-semibold text-foreground">
-                            Cuotas ya pagas
-                          </label>
-                          <NumberInput
-                            value={txForm.cuotasPagadasTarjeta}
-                            onChange={(val) =>
-                              setTxForm((prev) => ({
-                                ...prev,
-                                cuotasPagadasTarjeta: val,
-                              }))
-                            }
-                            maxDigits={3}
-                            placeholder="0"
-                            suffix="pagas"
-                          />
-                        </div>
-
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-semibold text-foreground">
-                            Tasa EA
-                          </label>
-                          <NumberInput
-                            value={txForm.tasaEATarjeta}
-                            onChange={(val) =>
-                              setTxForm((prev) => ({ ...prev, tasaEATarjeta: val }))
-                            }
-                            allowDecimals
-                            maxDigits={5}
-                            placeholder="28.32"
-                            suffix="% EA"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Switch: ¿Es propia o para un amigo? */}
-                      <div className="flex items-center justify-between rounded-xl border border-border/80 bg-background/80 p-2.5">
-                        <div>
-                          <span className="text-xs font-bold text-foreground">
-                            {txForm.esPropia
-                              ? "Compra propia (Mía)"
-                              : "Compra para un Amigo (Cobro)"}
-                          </span>
-                          <p className="text-[11px] text-muted-foreground">
-                            {txForm.esPropia
-                              ? "Se suma a tus cuotas y gastos personales."
-                              : "Crea automáticamente la cuenta por cobrar al amigo."}
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTxForm((prev) => ({
-                              ...prev,
-                              esPropia: !prev.esPropia,
-                            }))
-                          }
-                          className={cn(
-                            "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer focus:outline-none",
-                            txForm.esPropia ? "bg-emerald-500" : "bg-teal-500",
-                          )}
-                          role="switch"
-                          aria-checked={txForm.esPropia}
-                        >
-                          <span
-                            className={cn(
-                              "inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition-transform duration-200",
-                              txForm.esPropia ? "translate-x-6" : "translate-x-1",
-                            )}
-                          />
-                        </button>
-                      </div>
-
-                      {/* Asignación de amigo si no es propia */}
-                      {!txForm.esPropia && (
-                        <div className="space-y-1 rounded-xl border border-teal-500/30 bg-teal-500/10 p-2.5">
-                          <label className="text-xs font-semibold text-foreground">
-                            ¿A cuál amigo se le asigna esta compra? *
-                          </label>
-                          <SearchableSelect
-                            options={friendOptions}
-                            value={txForm.amigoAsignado}
-                            onChange={(val) =>
-                              setTxForm((prev) => ({ ...prev, amigoAsignado: val }))
-                            }
-                            allowCustomValue
-                            placeholder="Elige o escribe el nombre del amigo..."
-                            searchPlaceholder="Buscar o escribir amigo..."
-                          />
-                        </div>
-                      )}
-
-                      <div className="grid gap-2 sm:grid-cols-2 pt-1 border-t border-border/60">
-                        <label className="flex items-start gap-2 text-xs cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={txForm.yaIncluidoEnDeudaInicial}
-                            onChange={(e) =>
-                              setTxForm((prev) => ({
-                                ...prev,
-                                yaIncluidoEnDeudaInicial: e.target.checked,
-                              }))
-                            }
-                            className="mt-0.5 h-4 w-4 rounded accent-emerald-600"
-                          />
-                          <span className="text-muted-foreground leading-tight">
-                            <strong className="text-foreground">Ya en extracto / deuda inicial:</strong> no descontar cupo disponible de nuevo.
-                          </span>
-                        </label>
-
-                        <label className="flex items-start gap-2 text-xs cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={txForm.esAvance}
-                            onChange={(e) =>
-                              setTxForm((prev) => ({
-                                ...prev,
-                                esAvance: e.target.checked,
-                              }))
-                            }
-                            className="mt-0.5 h-4 w-4 rounded accent-amber-600"
-                          />
-                          <span className="text-muted-foreground leading-tight">
-                            <strong className="text-foreground">Avance en efectivo:</strong> aplica comisión de avance si aplica.
-                          </span>
-                        </label>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-[11px] text-emerald-700 dark:text-emerald-300">
-                      Pago con plata propia (Cuenta de ahorros o Bolsillo): se descuenta directo de tu saldo disponible, <strong>sin cuotas ni intereses</strong>.
                     </div>
                   )}
 
-                  {/* Toggle para convertir en Gasto Fijo / Factura Recurrente */}
+                  {txForm.gastoMedio === "efectivo" && (
+                    <div className="rounded-2xl border border-teal-500/30 bg-teal-500/10 p-3 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-teal-800 dark:text-teal-200 flex items-center gap-1.5">
+                          <Banknote className="h-4 w-4 text-teal-500" />
+                          Efectivo en mano disponible
+                        </span>
+                        <span className="font-mono text-sm font-bold text-foreground">
+                          $ {formatWithThousandsDots(cashAccount?.saldoActual ?? 0)}
+                        </span>
+                      </div>
+                      {montoNum > 0 && cashAccount && montoNum > cashAccount.saldoActual ? (
+                        <p className="mt-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                          ⚠️ Este gasto supera tu efectivo registrado por $ {formatWithThousandsDots(montoNum - cashAccount.saldoActual)}. Recuerda registrar si recibiste o retiraste más efectivo.
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          Se descontará directamente de tu efectivo para que siempre sepas en qué se gastó.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Categoría (13 categorías ordenadas alfabéticamente A → Z) */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-foreground">
+                        4. Categoría (A–Z) *
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setCategoryModalOpen(true)}
+                        className="text-[11px] font-semibold text-emerald-600 hover:underline dark:text-emerald-400 cursor-pointer"
+                      >
+                        + Personalizar
+                      </button>
+                    </div>
+                    <SearchableSelect
+                      options={gastoCategoryOptions}
+                      value={txForm.categoria}
+                      onChange={(val) =>
+                        setTxForm((prev) => ({ ...prev, categoria: val }))
+                      }
+                      searchPlaceholder="Buscar Ara, D1, Dollarcity, Exito, Gasolina..."
+                    />
+                    {txForm.categoria === "retiro_efectivo" &&
+                      txForm.gastoMedio === "cuenta" && (
+                        <p className="rounded-xl border border-teal-500/25 bg-teal-500/10 px-3 py-1.5 text-[11px] font-medium text-teal-700 dark:text-teal-300">
+                          💵 Al guardar, se descontará de tu cuenta bancaria y <strong>se sumará automáticamente a tu Efectivo en mano</strong>.
+                        </p>
+                      )}
+                  </div>
+
+                  {/* Panel de Opciones de Tarjeta de Crédito si el medio es tarjeta (oculto si está marcado como suscripción) */}
+                  {txForm.gastoMedio === "tarjeta" ? (
+                    !txForm.esGastoFijo ? (
+                      <div className="space-y-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3.5 dark:bg-amber-500/10">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <CreditCard className="h-4 w-4 text-amber-500" />
+                            <span className="text-xs font-bold text-foreground">
+                              Opciones de Tarjeta de Crédito
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                            {Number(txForm.cuotasTarjeta || 1) === 1
+                              ? "1 cuota (De contado · Sin intereses)"
+                              : `${txForm.cuotasTarjeta} cuotas (Con amortización)`}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2.5">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-foreground">
+                              ¿A cuántas cuotas?
+                            </label>
+                            <NumberInput
+                              value={txForm.cuotasTarjeta}
+                              onChange={(val) =>
+                                setTxForm((prev) => ({ ...prev, cuotasTarjeta: val }))
+                              }
+                              maxDigits={3}
+                              placeholder="1"
+                              suffix="cuotas"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-foreground">
+                              Cuotas ya pagas
+                            </label>
+                            <NumberInput
+                              value={txForm.cuotasPagadasTarjeta}
+                              onChange={(val) =>
+                                setTxForm((prev) => ({
+                                  ...prev,
+                                  cuotasPagadasTarjeta: val,
+                                }))
+                              }
+                              maxDigits={3}
+                              placeholder="0"
+                              suffix="pagas"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-foreground">
+                              Tasa EA
+                            </label>
+                            <NumberInput
+                              value={txForm.tasaEATarjeta}
+                              onChange={(val) =>
+                                setTxForm((prev) => ({ ...prev, tasaEATarjeta: val }))
+                              }
+                              allowDecimals
+                              maxDigits={5}
+                              placeholder="28.32"
+                              suffix="% EA"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Switch: ¿Es propia o para un amigo? */}
+                        <div className="flex items-center justify-between rounded-xl border border-border/80 bg-background/80 p-2.5">
+                          <div>
+                            <span className="text-xs font-bold text-foreground">
+                              {txForm.esPropia
+                                ? "Compra propia (Mía)"
+                                : "Compra para un Amigo (Cobro)"}
+                            </span>
+                            <p className="text-[11px] text-muted-foreground">
+                              {txForm.esPropia
+                                ? "Se suma a tus cuotas y gastos personales."
+                                : "Crea automáticamente la cuenta por cobrar al amigo."}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTxForm((prev) => ({
+                                ...prev,
+                                esPropia: !prev.esPropia,
+                              }))
+                            }
+                            className={cn(
+                              "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer focus:outline-none",
+                              txForm.esPropia ? "bg-emerald-500" : "bg-teal-500",
+                            )}
+                            role="switch"
+                            aria-checked={txForm.esPropia}
+                          >
+                            <span
+                              className={cn(
+                                "inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition-transform duration-200",
+                                txForm.esPropia ? "translate-x-6" : "translate-x-1",
+                              )}
+                            />
+                          </button>
+                        </div>
+
+                        {/* Asignación de amigo si no es propia */}
+                        {!txForm.esPropia && (
+                          <div className="space-y-1 rounded-xl border border-teal-500/30 bg-teal-500/10 p-2.5">
+                            <label className="text-xs font-semibold text-foreground">
+                              ¿A cuál amigo se le asigna esta compra? *
+                            </label>
+                            <SearchableSelect
+                              options={friendOptions}
+                              value={txForm.amigoAsignado}
+                              onChange={(val) =>
+                                setTxForm((prev) => ({ ...prev, amigoAsignado: val }))
+                              }
+                              allowCustomValue
+                              placeholder="Elige o escribe el nombre del amigo..."
+                              searchPlaceholder="Buscar o escribir amigo..."
+                            />
+                          </div>
+                        )}
+
+                        <div className="grid gap-2 sm:grid-cols-2 pt-1 border-t border-border/60">
+                          <label className="flex items-start gap-2 text-xs cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={txForm.yaIncluidoEnDeudaInicial}
+                              onChange={(e) =>
+                                setTxForm((prev) => ({
+                                  ...prev,
+                                  yaIncluidoEnDeudaInicial: e.target.checked,
+                                }))
+                              }
+                              className="mt-0.5 h-4 w-4 rounded accent-emerald-600"
+                            />
+                            <span className="text-muted-foreground leading-tight">
+                              <strong className="text-foreground">Ya en extracto / deuda inicial:</strong> no descontar cupo disponible de nuevo.
+                            </span>
+                          </label>
+
+                          <label className="flex items-start gap-2 text-xs cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={txForm.esAvance}
+                              onChange={(e) =>
+                                setTxForm((prev) => ({
+                                  ...prev,
+                                  esAvance: e.target.checked,
+                                }))
+                              }
+                              className="mt-0.5 h-4 w-4 rounded accent-amber-600"
+                            />
+                            <span className="text-muted-foreground leading-tight">
+                              <strong className="text-foreground">Avance en efectivo:</strong> aplica comisión de avance si aplica.
+                            </span>
+                          </label>
+                        </div>
+                      </div>
+                    ) : null
+                  ) : (
+                    <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+                      Pago con plata propia (Cuenta bancaria, Bolsillo o Efectivo): se descuenta directo de tu saldo disponible, <strong>sin cuotas ni intereses</strong>.
+                    </div>
+                  )}
+
+                  {/* Toggle para convertir en Gasto Fijo / Factura Mensual o Suscripción en Tarjeta */}
                   {!isEditing && (
                     <div
                       className={cn(
@@ -4648,20 +5521,34 @@ export default function Home() {
                                   : "text-muted-foreground",
                               )}
                             />
-                            ¿Es un gasto fijo o factura mensual?
+                            {txForm.gastoMedio === "tarjeta"
+                              ? "¿Es una suscripción recurrente en esta tarjeta?"
+                              : "¿Es un gasto fijo o factura mensual?"}
                           </span>
                           <p className="text-[11px] text-muted-foreground">
-                            Arriendo, plan móvil Claro, internet fibra, Netflix, servicios EPM...
+                            {txForm.gastoMedio === "tarjeta"
+                              ? "Netflix, Spotify, iCloud, ChatGPT, Amazon Prime..."
+                              : "Arriendo, plan móvil Claro, internet fibra, energía, agua..."}
                           </p>
                         </div>
 
                         <button
                           type="button"
                           onClick={() =>
-                            setTxForm((prev) => ({
-                              ...prev,
-                              esGastoFijo: !prev.esGastoFijo,
-                            }))
+                            setTxForm((prev) => {
+                              const nextVal = !prev.esGastoFijo;
+                              return {
+                                ...prev,
+                                esGastoFijo: nextVal,
+                                ...(nextVal && prev.gastoMedio === "tarjeta"
+                                  ? {
+                                      cuotasTarjeta: 1,
+                                      cuotasPagadasTarjeta: 0,
+                                      esPropia: true,
+                                    }
+                                  : {}),
+                              };
+                            })
                           }
                           className={cn(
                             "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer focus:outline-none",
@@ -4681,71 +5568,152 @@ export default function Home() {
 
                       {txForm.esGastoFijo && (
                         <div className="mt-3 pt-3 border-t border-indigo-500/20 space-y-2.5">
-                          <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-semibold text-foreground">
-                                Periodicidad
-                              </label>
-                              <div className="grid grid-cols-2 gap-1 rounded-xl bg-background p-1 border border-border/60">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setTxForm((prev) => ({
-                                      ...prev,
-                                      suscripcionPeriodicidad: "mensual",
-                                    }))
-                                  }
-                                  className={cn(
-                                    "rounded-lg py-1 text-xs font-semibold transition-all cursor-pointer",
-                                    txForm.suscripcionPeriodicidad === "mensual"
-                                      ? "bg-indigo-600 text-white shadow-xs"
-                                      : "text-muted-foreground",
-                                  )}
-                                >
-                                  Mensual
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setTxForm((prev) => ({
-                                      ...prev,
-                                      suscripcionPeriodicidad: "anual",
-                                    }))
-                                  }
-                                  className={cn(
-                                    "rounded-lg py-1 text-xs font-semibold transition-all cursor-pointer",
-                                    txForm.suscripcionPeriodicidad === "anual"
-                                      ? "bg-indigo-600 text-white shadow-xs"
-                                      : "text-muted-foreground",
-                                  )}
-                                >
-                                  Anual
-                                </button>
+                          {txForm.gastoMedio === "tarjeta" ? (
+                            /* TARJETA DE CRÉDITO: solo pregunta Mensual o Anual; día de cobro = fecha del gasto */
+                            <>
+                              <div className="space-y-1">
+                                <label className="text-[11px] font-semibold text-foreground">
+                                  Periodicidad de la suscripción *
+                                </label>
+                                <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-background p-1 border border-border/60">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setTxForm((prev) => ({
+                                        ...prev,
+                                        suscripcionPeriodicidad: "mensual",
+                                      }))
+                                    }
+                                    className={cn(
+                                      "rounded-lg py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                                      txForm.suscripcionPeriodicidad === "mensual"
+                                        ? "bg-indigo-600 text-white shadow-xs"
+                                        : "text-muted-foreground",
+                                    )}
+                                  >
+                                    Mensual
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setTxForm((prev) => ({
+                                        ...prev,
+                                        suscripcionPeriodicidad: "anual",
+                                      }))
+                                    }
+                                    className={cn(
+                                      "rounded-lg py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                                      txForm.suscripcionPeriodicidad === "anual"
+                                        ? "bg-indigo-600 text-white shadow-xs"
+                                        : "text-muted-foreground",
+                                    )}
+                                  >
+                                    Anual
+                                  </button>
+                                </div>
                               </div>
-                            </div>
 
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-semibold text-foreground">
-                                Día de cobro habitual
+                              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-900 dark:text-amber-200 space-y-1">
+                                <p>
+                                  📅 <strong>Día de cobro automático:</strong> día{" "}
+                                  <strong>{Number(txForm.fecha.slice(8, 10)) || 1}</strong>{" "}
+                                  ({txForm.suscripcionPeriodicidad === "anual" ? "de cada año" : "de cada mes"}, según la fecha en que se realizó el gasto).
+                                </p>
+                                {selectedCardObj && cardExtractoInfo && (
+                                  <p>
+                                    💳 <strong>Impacto en {selectedCardObj.nombre}:</strong> se suma a la deuda, se resta del cupo disponible y queda registrada para el{" "}
+                                    <strong>extracto de {cardExtractoInfo.label}</strong> (corte día {selectedCardObj.diaCorte}).
+                                  </p>
+                                )}
+                              </div>
+
+                              <label className="flex items-start gap-2 text-xs cursor-pointer select-none pt-1">
+                                <input
+                                  type="checkbox"
+                                  checked={txForm.yaIncluidoEnDeudaInicial}
+                                  onChange={(e) =>
+                                    setTxForm((prev) => ({
+                                      ...prev,
+                                      yaIncluidoEnDeudaInicial: e.target.checked,
+                                    }))
+                                  }
+                                  className="mt-0.5 h-4 w-4 rounded accent-emerald-600"
+                                />
+                                <span className="text-muted-foreground leading-tight">
+                                  <strong className="text-foreground">Ya en extracto / deuda inicial:</strong> marcar solo si este cargo ya estaba incluido en tu saldo anterior.
+                                </span>
                               </label>
-                              <NumberInput
-                                value={txForm.suscripcionDiaCobro}
-                                onChange={(val) =>
-                                  setTxForm((prev) => ({
-                                    ...prev,
-                                    suscripcionDiaCobro: val,
-                                  }))
-                                }
-                                maxDigits={2}
-                                placeholder="5"
-                                suffix="de cada mes"
-                              />
-                            </div>
-                          </div>
+                            </>
+                          ) : (
+                            /* CUENTA BANCARIA O EFECTIVO: pregunta Periodicidad + Día de vencimiento editable */
+                            <>
+                              <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                  <label className="text-[11px] font-semibold text-foreground">
+                                    Periodicidad
+                                  </label>
+                                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-background p-1 border border-border/60">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setTxForm((prev) => ({
+                                          ...prev,
+                                          suscripcionPeriodicidad: "mensual",
+                                        }))
+                                      }
+                                      className={cn(
+                                        "rounded-lg py-1 text-xs font-semibold transition-all cursor-pointer",
+                                        txForm.suscripcionPeriodicidad === "mensual"
+                                          ? "bg-indigo-600 text-white shadow-xs"
+                                          : "text-muted-foreground",
+                                      )}
+                                    >
+                                      Mensual
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setTxForm((prev) => ({
+                                          ...prev,
+                                          suscripcionPeriodicidad: "anual",
+                                        }))
+                                      }
+                                      className={cn(
+                                        "rounded-lg py-1 text-xs font-semibold transition-all cursor-pointer",
+                                        txForm.suscripcionPeriodicidad === "anual"
+                                          ? "bg-indigo-600 text-white shadow-xs"
+                                          : "text-muted-foreground",
+                                      )}
+                                    >
+                                      Anual
+                                    </button>
+                                  </div>
+                                </div>
 
-                          <p className="text-[11px] text-indigo-700 dark:text-indigo-300">
-                            💡 <strong>Automático:</strong> Se guardará en Facturas para recordarte pagarla cada mes en el Inicio con 1 clic, y registrará este pago automáticamente.
-                          </p>
+                                <div className="space-y-1">
+                                  <label className="text-[11px] font-semibold text-foreground">
+                                    Día de vencimiento (1-31) *
+                                  </label>
+                                  <NumberInput
+                                    value={txForm.suscripcionDiaCobro}
+                                    onChange={(val) =>
+                                      setTxForm((prev) => ({
+                                        ...prev,
+                                        suscripcionDiaCobro: val,
+                                      }))
+                                    }
+                                    maxDigits={2}
+                                    placeholder="Ej. 15"
+                                    suffix="del mes"
+                                  />
+                                </div>
+                              </div>
+
+                              <p className="text-[11px] text-indigo-700 dark:text-indigo-300">
+                                💡 Se guardará en <strong>Facturas y Gastos Fijos</strong> con fecha límite el <strong>día {txForm.suscripcionDiaCobro || Number(txForm.fecha.slice(8, 10)) || 1}</strong> y te avisará en Inicio 7 días antes de vencer.
+                              </p>
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
@@ -4768,48 +5736,68 @@ export default function Home() {
                     />
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {/* ============================================================= */}
-              {/* FLUJO 2: INGRESO DE DINERO                                    */}
+              {/* FLUJO 2: INGRESO DE DINERO (Cuenta bancaria o Efectivo)       */}
               {/* ============================================================= */}
               {activeMovementFlow === "ingreso" && (
                 <div className="space-y-3.5">
-                  <div className="grid gap-3.5 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-foreground">
-                        ¿A qué cuenta entró el dinero? *
-                      </label>
-                      <SearchableSelect
-                        options={accountSelectOptions}
-                        value={txForm.sourceTarget.replace(/^acc:/, "")}
-                        onChange={(val) =>
-                          setTxForm((prev) => ({
-                            ...prev,
-                            sourceTarget: `acc:${val}`,
-                            bolsilloId: "ninguno",
-                          }))
-                        }
-                        placeholder="Selecciona cuenta..."
-                        searchPlaceholder="Buscar Bancolombia, Nequi, Daviplata, Efectivo..."
-                      />
-                    </div>
+                  {txForm.ingresoMedio === "cuenta" ? (
+                    <div className="grid gap-3.5 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-foreground">
+                          3. ¿A qué cuenta bancaria entró? *
+                        </label>
+                        <SearchableSelect
+                          options={bankAccountSelectOptions}
+                          value={txForm.sourceTarget.replace(/^acc:/, "")}
+                          onChange={(val) =>
+                            setTxForm((prev) => ({
+                              ...prev,
+                              sourceTarget: `acc:${val}`,
+                              bolsilloId: "ninguno",
+                            }))
+                          }
+                          placeholder="Selecciona cuenta bancaria..."
+                          searchPlaceholder="Buscar Davivienda, Nequi..."
+                        />
+                      </div>
 
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-foreground">
-                        Guardar en un Bolsillo (Opcional)
-                      </label>
-                      <SearchableSelect
-                        options={pocketSelectOptions}
-                        value={txForm.bolsilloId}
-                        onChange={(val) =>
-                          setTxForm((prev) => ({ ...prev, bolsilloId: val }))
-                        }
-                        placeholder="Sin bolsillo (Plata libre en cuenta)"
-                        searchPlaceholder="Buscar bolsillo..."
-                      />
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-foreground">
+                          Guardar en un Bolsillo (Opcional)
+                        </label>
+                        <SearchableSelect
+                          options={pocketSelectOptions}
+                          value={txForm.bolsilloId}
+                          onChange={(val) =>
+                            setTxForm((prev) => ({ ...prev, bolsilloId: val }))
+                          }
+                          placeholder="Sin bolsillo (Plata libre en cuenta)"
+                          searchPlaceholder="Buscar bolsillo..."
+                        />
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="rounded-2xl border border-teal-500/30 bg-teal-500/10 p-3 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-teal-800 dark:text-teal-200 flex items-center gap-1.5">
+                          <Banknote className="h-4 w-4 text-teal-500" />
+                          Efectivo en mano
+                        </span>
+                        <span className="font-mono text-sm font-bold text-foreground">
+                          Actual: $ {formatWithThousandsDots(cashAccount?.saldoActual ?? 0)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {Number(txForm.monto || 0) > 0
+                          ? `Después de este ingreso tendrás $ ${formatWithThousandsDots((cashAccount?.saldoActual ?? 0) + Number(txForm.monto || 0))} en efectivo.`
+                          : "El dinero recibido en efectivo se sumará a tu saldo de Efectivo en mano."}
+                      </p>
+                    </div>
+                  )}
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-foreground">
@@ -4834,106 +5822,215 @@ export default function Home() {
                       onChange={(e) =>
                         setTxForm((prev) => ({ ...prev, nota: e.target.value }))
                       }
-                      placeholder="Ej. Quincena de la empresa, Pago cliente proyecto web, Venta..."
+                      placeholder="Ej. Quincena, Pago recibido en efectivo, Venta..."
                     />
                   </div>
 
                   <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-[11px] text-emerald-700 dark:text-emerald-300">
-                    El monto se sumará de inmediato al saldo disponible de la cuenta seleccionada.
+                    El monto se sumará de inmediato a tu{" "}
+                    <strong>
+                      {txForm.ingresoMedio === "efectivo"
+                        ? "Efectivo en mano"
+                        : "cuenta bancaria seleccionada"}
+                    </strong>
+                    .
                   </div>
                 </div>
               )}
 
               {/* ============================================================= */}
-              {/* FLUJO 3: TRANSFERIR ENTRE CUENTAS O RETIRAR A EFECTIVO        */}
+              {/* FLUJO 3: TRANSFERIR (Entre Cuentas, Cuenta↔Bolsillo, Efectivo→Cuenta) */}
               {/* ============================================================= */}
-              {activeMovementFlow === "transferencia" && (
+              {activeMovementFlow === "transferencia" && (() => {
+                const selectedBankId = txForm.sourceTarget.replace(/^acc:/, "");
+                const pocketsForTransfer = (summary?.pockets ?? []).filter(
+                  (p) => p.cuentaId === selectedBankId,
+                );
+                const transferPocketOptions: SelectOption[] = pocketsForTransfer.map(
+                  (p) => ({
+                    value: p.id,
+                    label: p.nombre,
+                    description: `Saldo actual: $ ${formatWithThousandsDots(p.saldoActual)}`,
+                    badge: p.tipo === "ahorro" ? "Ahorro" : "Negocio",
+                    icon: <PiggyBank className="h-4 w-4" />,
+                  }),
+                );
+
+                return (
                 <div className="space-y-3.5">
-                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 border border-border/50">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const firstAcc = summary?.accounts[0]?.id ?? "";
-                        const secondAcc =
-                          summary?.accounts.find((a) => a.id !== firstAcc)?.id ?? "";
-                        setTxForm((prev) => ({
-                          ...prev,
-                          modalTab: "transferencia",
-                          tipo: "transferencia",
-                          categoria: "transferencia",
-                          cuentaDestinoId: secondAcc,
-                        }));
-                      }}
-                      className={cn(
-                        "rounded-lg py-1.5 text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5",
-                        txForm.tipo === "transferencia"
-                          ? "bg-card text-foreground shadow-xs font-bold"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <ArrowLeftRight className="h-3.5 w-3.5 text-sky-500" />
-                      Entre Cuentas
-                    </button>
+                  {txForm.transferenciaModo === "cuentas" && (
+                    <div className="grid gap-3.5 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-foreground">
+                          3. Cuenta bancaria origen *
+                        </label>
+                        <SearchableSelect
+                          options={bankAccountSelectOptions}
+                          value={selectedBankId}
+                          onChange={(val) =>
+                            setTxForm((prev) => ({
+                              ...prev,
+                              sourceTarget: `acc:${val}`,
+                            }))
+                          }
+                          placeholder="Selecciona origen..."
+                          searchPlaceholder="Buscar cuenta origen..."
+                        />
+                      </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const firstAcc = summary?.accounts[0]?.id ?? "";
-                        const cashAcc =
-                          summary?.accounts.find((a) => a.tipo === "efectivo")?.id ?? "";
-                        setTxForm((prev) => ({
-                          ...prev,
-                          modalTab: "retiro",
-                          tipo: "retiro",
-                          categoria: "retiro",
-                          cuentaDestinoId: cashAcc,
-                        }));
-                      }}
-                      className={cn(
-                        "rounded-lg py-1.5 text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5",
-                        txForm.tipo === "retiro"
-                          ? "bg-card text-foreground shadow-xs font-bold"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <Banknote className="h-3.5 w-3.5 text-emerald-500" />
-                      Retiro a Efectivo
-                    </button>
-                  </div>
-
-                  <div className="grid gap-3.5 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-foreground">
-                        Cuenta origen (De donde sale) *
-                      </label>
-                      <SearchableSelect
-                        options={accountSelectOptions}
-                        value={txForm.sourceTarget.replace(/^acc:/, "")}
-                        onChange={(val) =>
-                          setTxForm((prev) => ({ ...prev, sourceTarget: `acc:${val}` }))
-                        }
-                        placeholder="Selecciona origen..."
-                        searchPlaceholder="Buscar cuenta origen..."
-                      />
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-foreground">
+                          Cuenta bancaria destino *
+                        </label>
+                        <SearchableSelect
+                          options={bankAccountSelectOptions}
+                          value={txForm.cuentaDestinoId}
+                          onChange={(val) =>
+                            setTxForm((prev) => ({
+                              ...prev,
+                              cuentaDestinoId: val,
+                            }))
+                          }
+                          placeholder="Selecciona destino..."
+                          searchPlaceholder="Buscar cuenta destino..."
+                        />
+                      </div>
                     </div>
+                  )}
 
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-foreground">
-                        {txForm.tipo === "retiro"
-                          ? "Cuenta de efectivo (A donde entra) *"
-                          : "Cuenta destino (Hacia donde va) *"}
-                      </label>
-                      <SearchableSelect
-                        options={accountSelectOptions}
-                        value={txForm.cuentaDestinoId}
-                        onChange={(val) =>
-                          setTxForm((prev) => ({ ...prev, cuentaDestinoId: val }))
-                        }
-                        placeholder="Selecciona destino..."
-                        searchPlaceholder="Buscar cuenta destino..."
-                      />
+                  {txForm.transferenciaModo === "cuenta_bolsillo" && (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 gap-1 rounded-xl bg-indigo-500/10 p-1 border border-indigo-500/20">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTxForm((prev) => ({
+                              ...prev,
+                              bolsilloDireccion: "a_bolsillo",
+                            }))
+                          }
+                          className={cn(
+                            "rounded-lg py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                            txForm.bolsilloDireccion === "a_bolsillo"
+                              ? "bg-indigo-600 text-white shadow-xs"
+                              : "text-indigo-700 dark:text-indigo-300",
+                          )}
+                        >
+                          Meter: Cuenta → Bolsillo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTxForm((prev) => ({
+                              ...prev,
+                              bolsilloDireccion: "desde_bolsillo",
+                            }))
+                          }
+                          className={cn(
+                            "rounded-lg py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                            txForm.bolsilloDireccion === "desde_bolsillo"
+                              ? "bg-indigo-600 text-white shadow-xs"
+                              : "text-indigo-700 dark:text-indigo-300",
+                          )}
+                        >
+                          Sacar: Bolsillo → Cuenta
+                        </button>
+                      </div>
+
+                      <div className="grid gap-3.5 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-foreground">
+                            Cuenta bancaria *
+                          </label>
+                          <SearchableSelect
+                            options={bankAccountSelectOptions}
+                            value={selectedBankId}
+                            onChange={(val) => {
+                              const firstPock =
+                                summary?.pockets.find((p) => p.cuentaId === val)
+                                  ?.id ?? "ninguno";
+                              setTxForm((prev) => ({
+                                ...prev,
+                                sourceTarget: `acc:${val}`,
+                                bolsilloId: firstPock,
+                              }));
+                            }}
+                            placeholder="Selecciona cuenta..."
+                            searchPlaceholder="Buscar cuenta..."
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-foreground">
+                            Bolsillo *
+                          </label>
+                          {transferPocketOptions.length === 0 ? (
+                            <div className="flex h-10 w-full items-center rounded-xl border border-dashed border-border/80 bg-muted/40 px-3 text-xs text-muted-foreground">
+                              Esta cuenta no tiene bolsillos disponibles
+                            </div>
+                          ) : (
+                            <SearchableSelect
+                              options={transferPocketOptions}
+                              value={txForm.bolsilloId}
+                              onChange={(val) =>
+                                setTxForm((prev) => ({
+                                  ...prev,
+                                  bolsilloId: val,
+                                }))
+                              }
+                              placeholder="Selecciona bolsillo..."
+                              searchPlaceholder="Buscar bolsillo..."
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 px-3 py-2 text-[11px] text-indigo-700 dark:text-indigo-300">
+                        {txForm.bolsilloDireccion === "a_bolsillo"
+                          ? "Aparta dinero de tu cuenta hacia tu bolsillo. Como es la misma cuenta, NO genera 4x1000."
+                          : "Saca dinero de tu bolsillo y lo devuelve al saldo libre de tu cuenta. NO genera 4x1000."}
+                      </div>
                     </div>
-                  </div>
+                  )}
+
+                  {txForm.transferenciaModo === "efectivo_cuenta" && (
+                    <div className="space-y-3">
+                      <div className="rounded-2xl border border-teal-500/30 bg-teal-500/10 p-3 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-teal-800 dark:text-teal-200 flex items-center gap-1.5">
+                            <Banknote className="h-4 w-4 text-teal-500" />
+                            Origen: Efectivo en mano
+                          </span>
+                          <span className="font-mono text-sm font-bold text-foreground">
+                            $ {formatWithThousandsDots(cashAccount?.saldoActual ?? 0)}
+                          </span>
+                        </div>
+                        {Number(txForm.monto || 0) > (cashAccount?.saldoActual ?? 0) && (
+                          <p className="mt-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                            ⚠️ El monto a depositar supera tu saldo actual en efectivo.
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-foreground">
+                          Cuenta bancaria destino (donde consignas) *
+                        </label>
+                        <SearchableSelect
+                          options={bankAccountSelectOptions}
+                          value={txForm.cuentaDestinoId}
+                          onChange={(val) =>
+                            setTxForm((prev) => ({
+                              ...prev,
+                              cuentaDestinoId: val,
+                            }))
+                          }
+                          placeholder="Selecciona cuenta destino..."
+                          searchPlaceholder="Buscar Davivienda, Nequi..."
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-foreground">
@@ -4945,18 +6042,23 @@ export default function Home() {
                         setTxForm((prev) => ({ ...prev, nota: e.target.value }))
                       }
                       placeholder={
-                        txForm.tipo === "retiro"
-                          ? "Ej. Retiro cajero automático para gastos de la semana..."
-                          : "Ej. Paso a Nequi para compras, Traslado de fondos..."
+                        txForm.transferenciaModo === "cuenta_bolsillo"
+                          ? "Ej. Ahorro viaje, Fondo de emergencia..."
+                          : txForm.transferenciaModo === "efectivo_cuenta"
+                            ? "Ej. Consignación en corresponsal a Nequi..."
+                            : "Ej. Paso a Nequi para pagos, Traslado entre cuentas..."
                       }
                     />
                   </div>
 
-                  <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-[11px] text-sky-700 dark:text-sky-300">
-                    Movimiento entre tu propio dinero: resta del origen y suma al destino automáticamente <strong>sin cuotas ni intereses</strong>.
-                  </div>
+                  {txForm.transferenciaModo !== "cuenta_bolsillo" && (
+                    <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-[11px] text-sky-700 dark:text-sky-300">
+                      Movimiento entre tu propio dinero: resta del origen y suma al destino automáticamente <strong>sin cuotas ni intereses</strong>.
+                    </div>
+                  )}
                 </div>
-              )}
+                );
+              })()}
 
               {formError && (
                 <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400">
@@ -4982,11 +6084,41 @@ export default function Home() {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={
-                    saving ||
-                    (!txForm.esGastoFijo && (!txForm.monto || txForm.monto <= 0)) ||
-                    (txForm.esGastoFijo && (!txForm.monto || txForm.monto <= 0) && !txForm.nota.trim())
-                  }
+                  disabled={(() => {
+                    if (saving) return true;
+                    const montoNum = Number(txForm.monto || 0);
+                    if (!txForm.esGastoFijo && montoNum <= 0) return true;
+                    if (txForm.esGastoFijo && montoNum <= 0 && !txForm.nota.trim())
+                      return true;
+                    if (
+                      !isEditing &&
+                      activeMovementFlow === "gasto" &&
+                      txForm.gastoMedio === "cuenta" &&
+                      montoNum > 0
+                    ) {
+                      const usingPocket = Boolean(
+                        txForm.bolsilloId && txForm.bolsilloId !== "ninguno",
+                      );
+                      if (usingPocket) {
+                        const p = summary?.pockets.find(
+                          (pk) => pk.id === txForm.bolsilloId,
+                        );
+                        if (p && p.saldoActual < montoNum) return true;
+                      } else {
+                        const accId = txForm.sourceTarget.replace(/^acc:/, "");
+                        const acc = bankAccountsOnly.find((a) => a.id === accId);
+                        if (acc && acc.saldoActual < montoNum) return true;
+                      }
+                    }
+                    if (
+                      activeMovementFlow === "transferencia" &&
+                      txForm.transferenciaModo === "cuenta_bolsillo" &&
+                      (!txForm.bolsilloId || txForm.bolsilloId === "ninguno")
+                    ) {
+                      return true;
+                    }
+                    return false;
+                  })()}
                   className={cn(
                     activeMovementFlow === "ingreso"
                       ? "bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
@@ -5000,18 +6132,26 @@ export default function Home() {
                     : isEditing
                       ? "Guardar cambios"
                       : activeMovementFlow === "ingreso"
-                        ? "Registrar ingreso"
+                        ? txForm.ingresoMedio === "efectivo"
+                          ? "Sumar a Efectivo"
+                          : "Registrar ingreso"
                         : activeMovementFlow === "transferencia"
-                          ? txForm.tipo === "retiro"
-                            ? "Registrar retiro"
-                            : "Transferir dinero"
+                          ? txForm.transferenciaModo === "cuenta_bolsillo"
+                            ? txForm.bolsilloDireccion === "a_bolsillo"
+                              ? "Meter a bolsillo"
+                              : "Sacar de bolsillo"
+                            : txForm.transferenciaModo === "efectivo_cuenta"
+                              ? "Depositar efectivo"
+                              : "Transferir dinero"
                           : txForm.esGastoFijo
-                            ? (!txForm.monto || Number(txForm.monto) === 0)
+                            ? !txForm.monto || Number(txForm.monto) === 0
                               ? "Guardar factura variable"
                               : "Registrar factura y pago"
-                            : !txForm.esPropia && txForm.sourceTarget.startsWith("card:")
+                            : !txForm.esPropia && txForm.gastoMedio === "tarjeta"
                               ? "Registrar compra y cobro"
-                              : "Registrar gasto"}
+                              : txForm.gastoMedio === "efectivo"
+                                ? "Registrar gasto en efectivo"
+                                : "Registrar gasto"}
                 </Button>
               </div>
             </form>
