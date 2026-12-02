@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/searchable-select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Modal } from "@/components/ui/modal";
+import { ConfirmDeleteModal } from "@/components/ui/confirm-delete-modal";
 import { useToast } from "@/components/ui/action-toast";
 import { cn } from "@/lib/utils";
 import { buildBankSchedule, formatPct } from "@/lib/interest";
@@ -152,6 +153,15 @@ export function Phase3Section({
 
   // Modal de Suscripción
   const [subModalOpen, setSubModalOpen] = React.useState(false);
+  const [deleteDialog, setDeleteDialog] = React.useState<{
+    open: boolean;
+    title: string;
+    description: string;
+    highlightLabel?: string;
+    highlightValue?: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [deletingItem, setDeletingItem] = React.useState(false);
   const [initialSubForm, setInitialSubForm] =
     React.useState<SubscriptionFormState>({
       nombre: "",
@@ -462,13 +472,25 @@ export function Phase3Section({
     await Promise.all([loadPhase3Data(), onDataChange()]);
   }
 
-  async function handleDeleteInstallment(id: string) {
-    if (!window.confirm("¿Seguro que deseas eliminar esta compra a cuotas?")) return;
-    showToast("deleted");
-    setInstallments((prev) => prev.filter((item) => item.id !== id));
-    if (detailItem?.id === id) setDetailItem(null);
-    await fetch(`/api/installments/${id}`, { method: "DELETE" });
-    await Promise.all([loadPhase3Data(), onDataChange()]);
+  function handleDeleteInstallment(id: string) {
+    const item = installments.find((i) => i.id === id);
+    setDeleteDialog({
+      open: true,
+      title: "Eliminar compra a cuotas",
+      description:
+        "¿Seguro que deseas eliminar esta compra a cuotas? Dejará de calcularse en el resumen mensual de tu tarjeta.",
+      highlightLabel: item?.descripcion ?? "Compra a cuotas",
+      highlightValue: item
+        ? `$ ${formatWithThousandsDots(item.montoTotal)}`
+        : undefined,
+      onConfirm: async () => {
+        showToast("deleted");
+        setInstallments((prev) => prev.filter((it) => it.id !== id));
+        if (detailItem?.id === id) setDetailItem(null);
+        await fetch(`/api/installments/${id}`, { method: "DELETE" });
+        await Promise.all([loadPhase3Data(), onDataChange()]);
+      },
+    });
   }
 
   function openNewSubscriptionModal(preselectedCardId?: string) {
@@ -590,12 +612,25 @@ export function Phase3Section({
     await loadPhase3Data();
   }
 
-  async function handleDeleteSubscription(id: string) {
-    if (!window.confirm("¿Seguro que deseas eliminar esta suscripción recurrente?")) return;
-    showToast("deleted");
-    setSubscriptions((prev) => prev.filter((s) => s.id !== id));
-    await fetch(`/api/subscriptions/${id}`, { method: "DELETE" });
-    await loadPhase3Data();
+  function handleDeleteSubscription(id: string) {
+    const sub = subscriptions.find((s) => s.id === id);
+    setDeleteDialog({
+      open: true,
+      title: "Eliminar suscripción",
+      description:
+        "¿Seguro que deseas eliminar esta suscripción recurrente? Ya no aparecerá en tus cobros mensuales.",
+      highlightLabel: sub?.nombre ?? "Suscripción",
+      highlightValue:
+        sub && sub.valor > 0
+          ? `$ ${formatWithThousandsDots(sub.valor)}`
+          : undefined,
+      onConfirm: async () => {
+        showToast("deleted");
+        setSubscriptions((prev) => prev.filter((s) => s.id !== id));
+        await fetch(`/api/subscriptions/${id}`, { method: "DELETE" });
+        await loadPhase3Data();
+      },
+    });
   }
 
   const hasCards = (balances?.cards.length ?? 0) > 0;
@@ -1428,6 +1463,28 @@ export function Phase3Section({
           </div>
         </form>
       </Modal>
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteDialog?.open)}
+        onClose={() => setDeleteDialog(null)}
+        title={deleteDialog?.title ?? "Eliminar"}
+        description={
+          deleteDialog?.description ?? "¿Seguro que deseas eliminar este elemento?"
+        }
+        highlightLabel={deleteDialog?.highlightLabel}
+        highlightValue={deleteDialog?.highlightValue}
+        loading={deletingItem}
+        onConfirm={async () => {
+          if (!deleteDialog || deletingItem) return;
+          setDeletingItem(true);
+          try {
+            await deleteDialog.onConfirm();
+            setDeleteDialog(null);
+          } finally {
+            setDeletingItem(false);
+          }
+        }}
+      />
     </section>
   );
 }

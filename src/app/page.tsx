@@ -59,6 +59,7 @@ import {
 } from "@/components/ui/searchable-select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Modal } from "@/components/ui/modal";
+import { ConfirmDeleteModal } from "@/components/ui/confirm-delete-modal";
 import { cn } from "@/lib/utils";
 import type {
   BalancesSummary,
@@ -590,6 +591,18 @@ export default function Home() {
     mesObjetivo: "",
   });
 
+  // Modal de confirmación estilizado para eliminaciones (reemplaza window.confirm)
+  const [deleteDialog, setDeleteDialog] = React.useState<{
+    open: boolean;
+    title: string;
+    description: string;
+    highlightLabel?: string;
+    highlightValue?: string;
+    confirmLabel?: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [deletingItem, setDeletingItem] = React.useState(false);
+
   const [initialPocketForm, setInitialPocketForm] =
     React.useState<PocketFormState>({
       nombre: "",
@@ -685,11 +698,21 @@ export default function Home() {
     }
   }
 
-  async function handleDeleteCustomCategory(id: string) {
-    if (!window.confirm("¿Seguro que deseas eliminar esta categoría personalizada?")) return;
-    setCustomCategories((prev) => prev.filter((c) => c.id !== id));
-    await fetch(`/api/categories/${id}`, { method: "DELETE" });
-    showToast("deleted", "Categoría eliminada");
+  function handleDeleteCustomCategory(id: string) {
+    const cat = customCategories.find((c) => c.id === id);
+    setDeleteDialog({
+      open: true,
+      title: "Eliminar categoría",
+      description:
+        "¿Seguro que deseas eliminar esta categoría personalizada? Los movimientos ya registrados conservarán su etiqueta.",
+      highlightLabel: cat?.nombre ?? "Categoría personalizada",
+      confirmLabel: "Sí, eliminar categoría",
+      onConfirm: async () => {
+        setCustomCategories((prev) => prev.filter((c) => c.id !== id));
+        await fetch(`/api/categories/${id}`, { method: "DELETE" });
+        showToast("deleted", "Categoría eliminada");
+      },
+    });
   }
 
   React.useEffect(() => {
@@ -1241,40 +1264,79 @@ export default function Home() {
     setEntityModalOpen(true);
   }
 
-  async function handleDeleteAccount(id: string) {
-    if (!window.confirm("¿Seguro que deseas eliminar esta cuenta bancaria?")) return;
-    setSummary((prev) =>
-      prev
-        ? { ...prev, accounts: prev.accounts.filter((a) => a.id !== id) }
-        : prev,
-    );
-    await fetch(`/api/accounts/${id}`, { method: "DELETE" });
-    showToast("deleted", "Cuenta bancaria eliminada");
-    await loadData();
+  function handleDeleteAccount(id: string) {
+    const acc = summary?.accounts.find((a) => a.id === id);
+    setDeleteDialog({
+      open: true,
+      title: "Eliminar cuenta bancaria",
+      description:
+        "¿Seguro que deseas eliminar esta cuenta? Se quitará del resumen principal de saldos.",
+      highlightLabel: acc?.nombre ?? "Cuenta bancaria",
+      highlightValue: acc
+        ? `$ ${formatWithThousandsDots(acc.saldoActual)}`
+        : undefined,
+      confirmLabel: "Sí, eliminar cuenta",
+      onConfirm: async () => {
+        setSummary((prev) =>
+          prev
+            ? { ...prev, accounts: prev.accounts.filter((a) => a.id !== id) }
+            : prev,
+        );
+        await fetch(`/api/accounts/${id}`, { method: "DELETE" });
+        showToast("deleted", "Cuenta bancaria eliminada");
+        await loadData();
+      },
+    });
   }
 
-  async function handleDeleteCard(id: string) {
-    if (!window.confirm("¿Seguro que deseas eliminar esta tarjeta de crédito?")) return;
-    setSummary((prev) =>
-      prev
-        ? { ...prev, cards: prev.cards.filter((c) => c.id !== id) }
-        : prev,
-    );
-    await fetch(`/api/cards/${id}`, { method: "DELETE" });
-    showToast("deleted", "Tarjeta de crédito eliminada");
-    await loadData();
+  function handleDeleteCard(id: string) {
+    const card = summary?.cards.find((c) => c.id === id);
+    setDeleteDialog({
+      open: true,
+      title: "Eliminar tarjeta de crédito",
+      description:
+        "¿Seguro que deseas eliminar esta tarjeta de crédito? Dejará de aparecer en tus deudas y cupos.",
+      highlightLabel: card?.nombre ?? "Tarjeta de crédito",
+      highlightValue: card
+        ? `Deuda: $ ${formatWithThousandsDots(card.gastoAcumulado)}`
+        : undefined,
+      confirmLabel: "Sí, eliminar tarjeta",
+      onConfirm: async () => {
+        setSummary((prev) =>
+          prev
+            ? { ...prev, cards: prev.cards.filter((c) => c.id !== id) }
+            : prev,
+        );
+        await fetch(`/api/cards/${id}`, { method: "DELETE" });
+        showToast("deleted", "Tarjeta de crédito eliminada");
+        await loadData();
+      },
+    });
   }
 
-  async function handleDeletePocket(id: string) {
-    if (!window.confirm("¿Seguro que deseas eliminar este bolsillo?")) return;
-    setSummary((prev) =>
-      prev
-        ? { ...prev, pockets: prev.pockets.filter((p) => p.id !== id) }
-        : prev,
-    );
-    await fetch(`/api/pockets/${id}`, { method: "DELETE" });
-    showToast("deleted", "Bolsillo eliminado");
-    await loadData();
+  function handleDeletePocket(id: string) {
+    const pocket = summary?.pockets.find((p) => p.id === id);
+    setDeleteDialog({
+      open: true,
+      title: "Eliminar bolsillo",
+      description:
+        "¿Seguro que deseas eliminar este bolsillo de ahorro o negocio?",
+      highlightLabel: pocket?.nombre ?? "Bolsillo",
+      highlightValue: pocket
+        ? `$ ${formatWithThousandsDots(pocket.saldoActual)}`
+        : undefined,
+      confirmLabel: "Sí, eliminar bolsillo",
+      onConfirm: async () => {
+        setSummary((prev) =>
+          prev
+            ? { ...prev, pockets: prev.pockets.filter((p) => p.id !== id) }
+            : prev,
+        );
+        await fetch(`/api/pockets/${id}`, { method: "DELETE" });
+        showToast("deleted", "Bolsillo eliminado");
+        await loadData();
+      },
+    });
   }
 
   function openNewMovementModal(modalTab: MovementModalTab = "gasto") {
@@ -1746,12 +1808,42 @@ export default function Home() {
     }
   }
 
-  async function handleDeleteTransaction(id: string) {
-    if (!window.confirm("¿Seguro que deseas eliminar este movimiento?")) return;
-    setTransactions((prev) => prev.filter((tx) => tx.id !== id));
-    await fetch(`/api/transactions/${id}`, { method: "DELETE" });
-    showToast("deleted", "Movimiento eliminado con éxito");
-    await loadData();
+  function handleDeleteTransaction(id: string) {
+    const tx = transactions.find((t) => t.id === id);
+    const tipoTexto =
+      tx?.tipo === "ingreso"
+        ? "Ingreso"
+        : tx?.tipo === "transferencia"
+          ? "Transferencia"
+          : tx?.tipo === "retiro"
+            ? "Retiro"
+            : "Gasto";
+    setDeleteDialog({
+      open: true,
+      title: "Eliminar movimiento",
+      description:
+        "El saldo se revertirá automáticamente en tu cuenta bancaria, bolsillo o tarjeta de crédito (incluyendo cupo, pago mínimo, facturas o cuotas vinculadas).",
+      highlightLabel: tx
+        ? `${tipoTexto}: ${tx.nota?.trim() || tx.categoria} (${tx.fecha})`
+        : "Movimiento seleccionado",
+      highlightValue: tx
+        ? `$ ${formatWithThousandsDots(tx.monto)}`
+        : undefined,
+      confirmLabel: "Sí, eliminar y revertir",
+      onConfirm: async () => {
+        setTransactions((prev) => prev.filter((item) => item.id !== id));
+        const res = await fetch(`/api/transactions/${id}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) {
+          showToast("error", "No se pudo eliminar el movimiento");
+          await loadData();
+          return;
+        }
+        showToast("deleted", "Movimiento eliminado y saldo revertido con éxito");
+        await loadData();
+      },
+    });
   }
 
   async function handleSaveEntity(e: React.FormEvent) {
@@ -6161,6 +6253,30 @@ export default function Home() {
           </div>
         </form>
       </Modal>
+
+      {/* MODAL 7: Confirmación estilizada de eliminación */}
+      <ConfirmDeleteModal
+        open={Boolean(deleteDialog?.open)}
+        onClose={() => setDeleteDialog(null)}
+        title={deleteDialog?.title ?? "Eliminar elemento"}
+        description={
+          deleteDialog?.description ?? "¿Seguro que deseas eliminar este elemento?"
+        }
+        highlightLabel={deleteDialog?.highlightLabel}
+        highlightValue={deleteDialog?.highlightValue}
+        confirmLabel={deleteDialog?.confirmLabel}
+        loading={deletingItem}
+        onConfirm={async () => {
+          if (!deleteDialog || deletingItem) return;
+          setDeletingItem(true);
+          try {
+            await deleteDialog.onConfirm();
+            setDeleteDialog(null);
+          } finally {
+            setDeletingItem(false);
+          }
+        }}
+      />
     </div>
   );
 }

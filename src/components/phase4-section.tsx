@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/searchable-select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Modal } from "@/components/ui/modal";
+import { ConfirmDeleteModal } from "@/components/ui/confirm-delete-modal";
 import { useToast } from "@/components/ui/action-toast";
 import { cn } from "@/lib/utils";
 import { buildBankSchedule, formatPct } from "@/lib/interest";
@@ -119,6 +120,9 @@ export function Phase4Section({
 
   // Modal 2: Registrar Abono del Amigo
   const [payModalOpen, setPayModalOpen] = React.useState(false);
+  const [deleteTarget, setDeleteTarget] =
+    React.useState<ComputedReceivable | null>(null);
+  const [deletingItem, setDeletingItem] = React.useState(false);
   const [initialPayForm, setInitialPayForm] = React.useState<PaymentFormState>({
     receivableId: "",
     amigo: "",
@@ -412,19 +416,31 @@ export function Phase4Section({
     }
   }
 
-  async function handleDeleteReceivable(id: string) {
-    if (!window.confirm("¿Seguro que deseas eliminar esta cuenta por cobrar?")) return;
-    showToast("deleted");
-    setSummary((prev) =>
-      prev
-        ? {
-            ...prev,
-            items: prev.items.filter((i) => i.id !== id),
-          }
-        : prev,
-    );
-    await fetch(`/api/receivables/${id}`, { method: "DELETE" });
-    await loadPhase4Data();
+  function handleDeleteReceivable(id: string) {
+    const rec = summary?.items.find((i) => i.id === id) ?? null;
+    if (rec) setDeleteTarget(rec);
+  }
+
+  async function confirmDeleteReceivable() {
+    if (!deleteTarget || deletingItem) return;
+    setDeletingItem(true);
+    try {
+      const id = deleteTarget.id;
+      showToast("deleted", "Cuenta por cobrar eliminada");
+      setSummary((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.filter((i) => i.id !== id),
+            }
+          : prev,
+      );
+      await fetch(`/api/receivables/${id}`, { method: "DELETE" });
+      setDeleteTarget(null);
+      await loadPhase4Data();
+    } finally {
+      setDeletingItem(false);
+    }
   }
 
   function openPaymentModal(item: ComputedReceivable) {
@@ -978,6 +994,26 @@ export function Phase4Section({
           </div>
         </form>
       </Modal>
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Eliminar cuenta por cobrar"
+        description="¿Seguro que deseas eliminar esta deuda de amigo? Se quitará del registro de cuentas por cobrar."
+        highlightLabel={
+          deleteTarget
+            ? `${deleteTarget.amigo} — ${deleteTarget.concepto}`
+            : undefined
+        }
+        highlightValue={
+          deleteTarget
+            ? `$ ${formatWithThousandsDots(deleteTarget.saldoPendiente)}`
+            : undefined
+        }
+        confirmLabel="Sí, eliminar deuda"
+        loading={deletingItem}
+        onConfirm={confirmDeleteReceivable}
+      />
     </section>
   );
 }

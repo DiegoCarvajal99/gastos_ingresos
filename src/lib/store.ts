@@ -950,20 +950,125 @@ export async function updateTransaction(
   return updated;
 }
 
-export async function deleteTransaction(id: string): Promise<boolean> {
+export async function deleteTransaction(
+  id: string,
+  options?: { skipSubscriptionRevert?: boolean },
+): Promise<boolean> {
+  let deletedTx: Transaction | null = null;
+
   if (firebaseConfigured()) {
     const docRef = getDb().collection("transactions").doc(id);
     const snap = await docRef.get();
     if (!snap.exists) return false;
+    deletedTx = { id: snap.id, ...(snap.data() as Omit<Transaction, "id">) };
     await docRef.delete();
-    return true;
+  } else {
+    const db = await readLocalDb();
+    const existing = db.transactions.find((t) => t.id === id);
+    if (!existing) return false;
+    deletedTx = existing;
+    db.transactions = db.transactions.filter((t) => t.id !== id);
+    await writeLocalDb(db);
   }
 
-  const db = await readLocalDb();
-  const initialLen = db.transactions.length;
-  db.transactions = db.transactions.filter((t) => t.id !== id);
-  if (db.transactions.length === initialLen) return false;
-  await writeLocalDb(db);
+  if (!deletedTx) return true;
+
+  // 1. Si era un abono/pago a tarjeta de crédito, restaurar el pago mínimo pendiente
+  if (deletedTx.categoria === "pago_tarjeta" && deletedTx.tarjetaId) {
+    try {
+      const cards = await listCards();
+      const card = cards.find((c) => c.id === deletedTx!.tarjetaId);
+      if (card && card.pagoMinimoMes !== null && card.pagoMinimoMes !== undefined) {
+        await updateCard(card.id, {
+          nombre: card.nombre,
+          cupo: card.cupo,
+          deudaInicial: card.deudaInicial ?? 0,
+          pagoMinimoMes: card.pagoMinimoMes + deletedTx.monto,
+          diaCorte: card.diaCorte,
+          diaPago: card.diaPago,
+          costoAvance: card.costoAvance ?? null,
+          ultimos4Digitos: card.ultimos4Digitos ?? null,
+        });
+      }
+    } catch {
+      // No bloquear la eliminación del movimiento
+    }
+  }
+
+  // 2. Si estaba vinculada como pago de una factura/suscripción, devolverla a pendiente
+  if (!options?.skipSubscriptionRevert) {
+    try {
+      const subs = await listSubscriptions();
+      const linkedSub = subs.find((s) => s.ultimoPagoTxId === id);
+      if (linkedSub) {
+        await updateSubscription(linkedSub.id, {
+          ...linkedSub,
+          ultimoMesPagado: null,
+          ultimoPagoFecha: null,
+          ultimoPagoMonto: null,
+          ultimoPagoTxId: null,
+        });
+      }
+    } catch {
+      // No bloquear la eliminación del movimiento
+    }
+  }
+
+  // 3. Si era un abono de un amigo (cobro_amigo), eliminar también ese abono en Cuentas por Cobrar
+  if (deletedTx.categoria === "cobro_amigo") {
+    try {
+      if (firebaseConfigured()) {
+        const recSnap = await getDb().collection("receivables").get();
+        for (const recDoc of recSnap.docs) {
+          const paySnap = await recDoc.ref
+            .collection("payments")
+            .where("transactionId", "==", id)
+            .get();
+          for (const payDoc of paySnap.docs) {
+            await payDoc.ref.delete();
+          }
+        }
+      } else {
+        const db = await readLocalDb();
+        let changed = false;
+        for (const rec of db.receivables) {
+          const before = (rec.payments ?? []).length;
+          rec.payments = (rec.payments ?? []).filter(
+            (p) => p.transactionId !== id,
+          );
+          if (rec.payments.length !== before) changed = true;
+        }
+        if (changed) await writeLocalDb(db);
+      }
+    } catch {
+      // No bloquear la eliminación del movimiento
+    }
+  }
+
+  // 4. Si era una compra a cuotas nueva en tarjeta (no incluida en deuda inicial),
+  // limpiar la compra a cuotas huérfana si coincide exactamente
+  if (
+    deletedTx.tipo === "gasto" &&
+    deletedTx.tarjetaId &&
+    deletedTx.categoria !== "pago_tarjeta" &&
+    !deletedTx.yaIncluidoEnDeudaInicial
+  ) {
+    try {
+      const insts = await listInstallmentPurchases(deletedTx.tarjetaId);
+      const exactMatch = insts.find(
+        (i) =>
+          i.montoTotal === deletedTx!.monto &&
+          i.fechaCompra === deletedTx!.fecha &&
+          i.descripcion.trim() === (deletedTx!.nota ?? "").trim(),
+      );
+      if (exactMatch) {
+        await deleteInstallmentPurchase(exactMatch.id);
+      }
+    } catch {
+      // No bloquear la eliminación del movimiento
+    }
+  }
+
   return true;
 }
 
@@ -1254,7 +1359,9 @@ export async function revertSubscriptionBillPayment(
 
   if (sub.ultimoPagoTxId) {
     try {
-      await deleteTransaction(sub.ultimoPagoTxId);
+      await deleteTransaction(sub.ultimoPagoTxId, {
+        skipSubscriptionRevert: true,
+      });
     } catch {
       // Ignorar si ya fue eliminada manualmente
     }
