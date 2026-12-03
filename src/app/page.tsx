@@ -708,19 +708,33 @@ export default function Home() {
     e.preventDefault();
     if (!newCategoryForm.nombre.trim() || saving) return;
     setSaving(true);
+    setFormError(null);
+    showToast("saving", "Guardando categoría...");
     try {
       const res = await fetch("/api/categories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newCategoryForm),
+        body: JSON.stringify({
+          nombre: newCategoryForm.nombre.trim(),
+          grupo: newCategoryForm.grupo,
+          descripcion: newCategoryForm.descripcion.trim() || undefined,
+        }),
       });
       if (res.ok) {
         const data = (await res.json()) as { category: CustomCategory };
         setCustomCategories((prev) => [...prev, data.category]);
         setTxForm((prev) => ({ ...prev, categoria: data.category.slug }));
         setNewCategoryForm({ nombre: "", grupo: "Mercado", descripcion: "" });
-        showToast("saved", "Categoría agregada con éxito");
+        showToast("saved", `¡Categoría "${data.category.nombre}" guardada!`);
+      } else {
+        const err = await res.json().catch(() => null);
+        const msg = err?.error ?? "No se pudo guardar la categoría";
+        setFormError(msg);
+        showToast("error", msg);
       }
+    } catch {
+      setFormError("Error de conexión al guardar la categoría");
+      showToast("error", "Error de conexión");
     } finally {
       setSaving(false);
     }
@@ -7249,27 +7263,32 @@ export default function Home() {
               />
             </div>
 
-            <div className="flex justify-end">
+            {formError && (
+              <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400">
+                {formError}
+              </p>
+            )}
+
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button
                 type="submit"
-                size="sm"
                 disabled={!newCategoryForm.nombre.trim() || saving}
+                className="w-full sm:w-auto rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
               >
-                <Plus className="h-3.5 w-3.5" />
-                Agregar categoría personalizada
+                <Plus className="h-4 w-4" />
+                {saving ? "Guardando..." : "Guardar categoría"}
               </Button>
             </div>
           </form>
 
-          {/* Listado de categorías personalizadas creadas por ti + guía de dónde va cada cosa */}
+          {/* Listado de categorías personalizadas creadas por ti */}
           <div className="space-y-2.5 border-t border-border/80 pt-4">
             <p className="text-xs font-bold text-foreground">
-              Tus categorías personalizadas agregadas ({customCategories.length})
+              Tus categorías personalizadas guardadas ({customCategories.length})
             </p>
             {customCategories.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Aún no has creado categorías adicionales. Abajo puedes ver cómo
-                están organizadas tus categorías actuales.
+                Aún no has creado categorías adicionales. Escribe un nombre arriba y presiona <strong>Guardar categoría</strong>.
               </p>
             ) : (
               <div className="flex flex-wrap gap-2">
@@ -7297,38 +7316,34 @@ export default function Home() {
 
             <div className="mt-3 rounded-2xl border border-border bg-muted/40 p-3.5 text-xs">
               <p className="font-bold text-foreground">
-                Guía rápida: ¿Dónde poner cada cosa que usas?
+                Guía rápida: ¿Cómo funcionan las categorías?
               </p>
               <ul className="mt-2 space-y-1 text-[11px] text-muted-foreground">
                 <li>
-                  • <strong>Mercado:</strong> elige directo <strong>D1</strong>,{" "}
-                  <strong>ARA</strong>, <strong>ÉXITO</strong> o{" "}
-                  <strong>SUPER BOSQUE ROBLEDAL</strong>.
+                  • Al presionar <strong>Guardar categoría</strong>, se guarda al instante y queda seleccionada automáticamente en tu gasto.
                 </li>
                 <li>
-                  • <strong>Comidas fuera / Domicilios:</strong> elige{" "}
-                  <strong>RESTAURANTE y Comidas Fuera</strong>.
+                  • Todas tus categorías personalizadas aparecen ordenadas alfabéticamente (A–Z) junto a tus 13 categorías base.
                 </li>
                 <li>
-                  • <strong>Cosas para la casa / Variedades:</strong> elige{" "}
-                  <strong>DOLLARCITY</strong> o{" "}
-                  <strong>Compras y Estilo de Vida</strong>.
-                </li>
-                <li>
-                  • <strong>Gastos de Simona:</strong> elige directo{" "}
-                  <strong>SIMONA</strong>.
-                </li>
-                <li>
-                  • <strong>Carro / Moto / Tanqueadas:</strong> elige directo{" "}
-                  <strong>GASOLINA y Vehículo</strong>.
-                </li>
-                <li>
-                  • <strong>Mover plata tuya o sacar del cajero:</strong> usa
-                  las pestañas superiores <strong>Transferencia</strong> o{" "}
-                  <strong>Retiro</strong> del formulario de movimiento.
+                  • <strong>Retiro en efectivo:</strong> está dentro de <strong>Gasto (-)</strong> y suma automáticamente a tu <strong>Efectivo en mano</strong>.
                 </li>
               </ul>
             </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setFormError(null);
+                setCategoryModalOpen(false);
+              }}
+              className="w-full sm:w-auto rounded-xl"
+            >
+              Listo, volver
+            </Button>
           </div>
         </div>
       </Modal>

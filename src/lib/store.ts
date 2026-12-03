@@ -95,6 +95,7 @@ export const customCategorySchema = z.object({
       "Vivienda",
       "Ingreso",
       "Negocio",
+      "Avance",
       "Otro",
     ])
     .default("Mercado"),
