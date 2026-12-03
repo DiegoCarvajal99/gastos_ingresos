@@ -89,6 +89,8 @@ interface InstallmentFormState {
   // Toggle: Es mía (true) o Es de un amigo (false)
   esPropia: boolean;
   amigoAsignado: string;
+  cuentaDepositoAvanceId: string;
+  yaIncluidoEnDeudaInicial: boolean;
 }
 
 interface SubscriptionFormState {
@@ -165,6 +167,8 @@ export function Phase3Section({
       cuotaManual: "",
       esPropia: true,
       amigoAsignado: "",
+      cuentaDepositoAvanceId: "",
+      yaIncluidoEnDeudaInicial: false,
     });
   const [instForm, setInstForm] =
     React.useState<InstallmentFormState>(initialInstForm);
@@ -254,6 +258,19 @@ export function Phase3Section({
     return [...cards, ...accounts];
   }, [balances]);
 
+  const bankAccountSimpleOptions = React.useMemo<SelectOption[]>(() => {
+    if (!balances) return [];
+    return balances.accounts
+      .filter((a) => a.tipo !== "efectivo")
+      .map((a) => ({
+        value: a.id,
+        label: a.nombre,
+        description: `Saldo actual: $ ${formatWithThousandsDots(a.saldoActual)}`,
+        badge: "Cuenta",
+        icon: <Landmark className="h-4 w-4" />,
+      }));
+  }, [balances]);
+
   const prepayAccountOptions = React.useMemo<SelectOption[]>(() => {
     if (!balances) return [];
     const montoNum = Number(prepayForm.monto || 0);
@@ -318,7 +335,11 @@ export function Phase3Section({
       comision,
       [
         ...(prepayTarget.abonosCapital ?? []),
-        { monto: abonoValido, cuotaDespuesDe: prepayTarget.cuotasPagadas },
+        {
+          monto: abonoValido,
+          cuotaDespuesDe: prepayTarget.cuotasPagadas,
+          fecha: prepayForm.fecha,
+        },
       ],
     );
     const nextRow =
@@ -335,7 +356,7 @@ export function Phase3Section({
       mesesRestantes,
       liquidaTotal: false,
     };
-  }, [prepayTarget, prepayForm.monto, balances]);
+  }, [prepayTarget, prepayForm.monto, prepayForm.fecha, balances]);
 
   function openPrepayModal(item: ComputedInstallmentPurchase) {
     setPrepayError(null);
@@ -497,6 +518,9 @@ export function Phase3Section({
   function openNewInstallmentModal(preselectedCardId?: string) {
     setFormError(null);
     const defaultCardId = preselectedCardId ?? balances?.cards[0]?.id ?? "";
+    const defaultCard = balances?.cards.find((c) => c.id === defaultCardId);
+    const firstBankAcc =
+      balances?.accounts.find((a) => a.tipo !== "efectivo")?.id ?? "";
     const clean: InstallmentFormState = {
       descripcion: "",
       tarjetaId: defaultCardId,
@@ -510,6 +534,8 @@ export function Phase3Section({
       cuotaManual: "",
       esPropia: true,
       amigoAsignado: "",
+      cuentaDepositoAvanceId: defaultCard?.cuentaAsociadaId ?? firstBankAcc,
+      yaIncluidoEnDeudaInicial: false,
     };
     setInitialInstForm(clean);
     setInstForm(clean);
@@ -532,6 +558,8 @@ export function Phase3Section({
       cuotaManual: item.cuotaManual ?? "",
       esPropia: true,
       amigoAsignado: "",
+      cuentaDepositoAvanceId: "",
+      yaIncluidoEnDeudaInicial: false,
     };
     setInitialInstForm(state);
     setInstForm(state);
@@ -552,6 +580,28 @@ export function Phase3Section({
 
     if (!instForm.esPropia && !instForm.amigoAsignado.trim()) {
       setFormError("Por favor ingresa o selecciona el nombre del amigo.");
+      return;
+    }
+
+    const targetCard = balances?.cards.find((c) => c.id === instForm.tarjetaId);
+    const advanceDepositAccId =
+      instForm.cuentaDepositoAvanceId || targetCard?.cuentaAsociadaId || "";
+    const comisionVal =
+      instForm.esAvance && instForm.costoAvance !== ""
+        ? Number(instForm.costoAvance)
+        : instForm.esAvance
+          ? (targetCard?.costoAvance ?? null)
+          : null;
+
+    if (
+      !instForm.id &&
+      instForm.esAvance &&
+      !instForm.yaIncluidoEnDeudaInicial &&
+      !advanceDepositAccId
+    ) {
+      setFormError(
+        "Selecciona la cuenta bancaria donde se deposita el avance (o enlaza una cuenta a esta tarjeta).",
+      );
       return;
     }
 
@@ -577,10 +627,7 @@ export function Phase3Section({
           tasaEfectivaAnual: Number(instForm.tasaEfectivaAnual || 0),
           fechaCompra: instForm.fechaCompra,
           esAvance: instForm.esAvance,
-          costoAvance:
-            instForm.esAvance && instForm.costoAvance !== ""
-              ? Number(instForm.costoAvance)
-              : null,
+          costoAvance: comisionVal,
           cuotaManual:
             instForm.cuotaManual && Number(instForm.cuotaManual) > 0
               ? Number(instForm.cuotaManual)
@@ -599,26 +646,99 @@ export function Phase3Section({
         installment?: ComputedInstallmentPurchase;
       } | null;
 
-      // Si se marcó que es de un amigo, crear simultáneamente la cuenta por cobrar enlazada
-      if (!instForm.id && !instForm.esPropia && instForm.amigoAsignado.trim() && resData?.installment?.id) {
-        await fetch("/api/receivables", {
+      if (!instForm.id) {
+        // 1. Si se marcó que es de un amigo, crear simultáneamente la cuenta por cobrar enlazada
+        if (!instForm.esPropia && instForm.amigoAsignado.trim() && resData?.installment?.id) {
+          await fetch("/api/receivables", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              amigo: instForm.amigoAsignado.trim(),
+              concepto: instForm.descripcion.trim(),
+              compraAsociadaId: resData.installment.id,
+              montoCobrar: Number(instForm.montoTotal),
+              cuotasAcordadas: Number(instForm.cuotas || 1),
+              tasaEfectivaAnual: Number(instForm.tasaEfectivaAnual || 0),
+              fechaPrestamo: instForm.fechaCompra,
+              nota: `${instForm.esAvance ? "Avance" : "Compra"} enlazada a ${targetCard?.nombre ?? "tarjeta"}`,
+            }),
+          });
+        }
+
+        // 2. Crear el gasto en la tarjeta de crédito para descontar el cupo disponible y sumar a la deuda
+        await fetch("/api/transactions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            amigo: instForm.amigoAsignado.trim(),
-            concepto: instForm.descripcion.trim(),
-            compraAsociadaId: resData.installment.id,
-            montoCobrar: Number(instForm.montoTotal),
-            cuotasAcordadas: Number(instForm.cuotas || 1),
-            tasaEfectivaAnual: Number(instForm.tasaEfectivaAnual || 0),
-            fechaPrestamo: instForm.fechaCompra,
-            nota: `Compra enlazada con tarjeta (${instForm.descripcion.trim()})`,
+            tipo: "gasto",
+            monto: Number(instForm.montoTotal),
+            fecha: instForm.fechaCompra,
+            tarjetaId: instForm.tarjetaId,
+            cuentaId: null,
+            bolsilloId: null,
+            cuentaDestinoId: null,
+            categoria: instForm.esAvance ? "avances" : "otros",
+            nota: instForm.descripcion.trim(),
+            textoOriginal: null,
+            yaIncluidoEnDeudaInicial: instForm.yaIncluidoEnDeudaInicial,
           }),
         });
+
+        // 3. Si es un avance nuevo: sumar comisión a la tarjeta (si aplica) y depositar el avance a la cuenta bancaria asociada
+        if (instForm.esAvance && !instForm.yaIncluidoEnDeudaInicial) {
+          if (comisionVal && comisionVal > 0) {
+            await fetch("/api/transactions", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                tipo: "gasto",
+                monto: comisionVal,
+                fecha: instForm.fechaCompra,
+                tarjetaId: instForm.tarjetaId,
+                cuentaId: null,
+                bolsilloId: null,
+                cuentaDestinoId: null,
+                categoria: "comision_avance",
+                nota: `Comisión avance ${targetCard?.nombre ?? "tarjeta"}: ${instForm.descripcion.trim()}`,
+                textoOriginal: null,
+                yaIncluidoEnDeudaInicial: false,
+              }),
+            });
+          }
+
+          if (advanceDepositAccId) {
+            await fetch("/api/transactions", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                tipo: "ingreso",
+                monto: Number(instForm.montoTotal),
+                fecha: instForm.fechaCompra,
+                cuentaId: advanceDepositAccId,
+                tarjetaId: null,
+                bolsilloId: null,
+                cuentaDestinoId: null,
+                categoria: "avance_tarjeta",
+                nota: `Depósito avance ${targetCard?.nombre ?? "tarjeta"}: ${instForm.descripcion.trim()}`,
+                textoOriginal: null,
+              }),
+            });
+          }
+        }
       }
 
       setInstModalOpen(false);
-      showToast(instForm.id ? "editing" : "saved");
+      const depositAccName = balances?.accounts.find(
+        (a) => a.id === advanceDepositAccId,
+      )?.nombre;
+      showToast(
+        instForm.id ? "editing" : "saved",
+        !instForm.id && instForm.esAvance && !instForm.yaIncluidoEnDeudaInicial && depositAccName
+          ? `¡Avance registrado! Cupo descontado y +$ ${formatWithThousandsDots(Number(instForm.montoTotal))} sumados a ${depositAccName}.`
+          : !instForm.id && !instForm.esPropia
+            ? `¡Compra registrada en tarjeta y asignada a ${instForm.amigoAsignado.trim()}!`
+            : undefined,
+      );
       await Promise.all([loadPhase3Data(), onDataChange()]);
     } catch {
       setFormError("Error de conexión al guardar la compra");
@@ -1453,9 +1573,15 @@ export function Phase3Section({
               <SearchableSelect
                 options={cardOptions}
                 value={instForm.tarjetaId}
-                onChange={(val) =>
-                  setInstForm((prev) => ({ ...prev, tarjetaId: val }))
-                }
+                onChange={(val) => {
+                  const chosen = balances?.cards.find((c) => c.id === val);
+                  setInstForm((prev) => ({
+                    ...prev,
+                    tarjetaId: val,
+                    cuentaDepositoAvanceId:
+                      chosen?.cuentaAsociadaId || prev.cuentaDepositoAvanceId,
+                  }));
+                }}
                 placeholder="Selecciona tarjeta..."
               />
             </div>
@@ -1551,7 +1677,7 @@ export function Phase3Section({
           </div>
 
           {/* Casilla de avance colapsada */}
-          <div className="rounded-xl border border-border/80 bg-muted/20 p-2.5 space-y-2">
+          <div className="rounded-xl border border-border/80 bg-muted/20 p-2.5 space-y-2.5">
             <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
               <input
                 type="checkbox"
@@ -1559,10 +1685,17 @@ export function Phase3Section({
                 onChange={(e) => {
                   const checked = e.target.checked;
                   const targetCard = balances?.cards.find((c) => c.id === instForm.tarjetaId);
+                  const firstBank =
+                    balances?.accounts.find((a) => a.tipo !== "efectivo")?.id ?? "";
                   setInstForm((prev) => ({
                     ...prev,
                     esAvance: checked,
                     costoAvance: checked ? (prev.costoAvance || targetCard?.costoAvance || "") : "",
+                    cuentaDepositoAvanceId: checked
+                      ? prev.cuentaDepositoAvanceId ||
+                        targetCard?.cuentaAsociadaId ||
+                        firstBank
+                      : prev.cuentaDepositoAvanceId,
                   }));
                 }}
                 className="h-3.5 w-3.5 rounded border-border text-amber-600"
@@ -1571,15 +1704,67 @@ export function Phase3Section({
             </label>
 
             {instForm.esAvance && (
-              <div className="space-y-1 pl-5">
-                <CurrencyInput
-                  value={instForm.costoAvance}
-                  onChange={(val) =>
-                    setInstForm((prev) => ({ ...prev, costoAvance: val }))
-                  }
-                  placeholder="Comisión banco (ej. 7.500)"
-                />
+              <div className="space-y-2.5 pl-1 sm:pl-5">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-foreground">
+                    Comisión por avance (opcional)
+                  </label>
+                  <CurrencyInput
+                    value={instForm.costoAvance}
+                    onChange={(val) =>
+                      setInstForm((prev) => ({ ...prev, costoAvance: val }))
+                    }
+                    placeholder="Comisión banco (ej. 7.500)"
+                  />
+                </div>
+
+                {!instForm.id && !instForm.yaIncluidoEnDeudaInicial && (
+                  <div className="space-y-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5">
+                    <label className="text-[11px] font-semibold text-foreground">
+                      Cuenta bancaria donde se deposita el avance *
+                    </label>
+                    <SearchableSelect
+                      options={bankAccountSimpleOptions}
+                      value={
+                        instForm.cuentaDepositoAvanceId ||
+                        balances?.cards.find((c) => c.id === instForm.tarjetaId)
+                          ?.cuentaAsociadaId ||
+                        ""
+                      }
+                      onChange={(val) =>
+                        setInstForm((prev) => ({
+                          ...prev,
+                          cuentaDepositoAvanceId: val,
+                        }))
+                      }
+                      placeholder="Selecciona la cuenta bancaria..."
+                      searchPlaceholder="Buscar Davivienda, Nequi..."
+                    />
+                    <p className="text-[11px] text-emerald-800 dark:text-emerald-200">
+                      💵 Se <strong>descuenta del cupo de la tarjeta</strong> y se <strong>suma automáticamente</strong> al saldo de esta cuenta bancaria.
+                    </p>
+                  </div>
+                )}
               </div>
+            )}
+
+            {!instForm.id && (
+              <label className="flex items-start gap-2 pt-1.5 border-t border-border/60 text-xs cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={instForm.yaIncluidoEnDeudaInicial}
+                  onChange={(e) =>
+                    setInstForm((prev) => ({
+                      ...prev,
+                      yaIncluidoEnDeudaInicial: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 h-3.5 w-3.5 rounded accent-emerald-600"
+                />
+                <span className="text-[11px] text-muted-foreground leading-tight">
+                  <strong className="text-foreground">Ya incluida en extracto / deuda inicial:</strong> marcar solo para compras viejas (no vuelve a descontar cupo ni depositar avance).
+                </span>
+              </label>
             )}
           </div>
 

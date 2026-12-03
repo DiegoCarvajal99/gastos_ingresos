@@ -416,6 +416,7 @@ interface CardFormState {
   diaPago: number | "";
   costoAvance: number | "";
   ultimos4Digitos: number | "";
+  cuentaAsociadaId: string;
 }
 
 interface PocketFormState {
@@ -547,6 +548,7 @@ export default function Home() {
     diaPago: "",
     costoAvance: "",
     ultimos4Digitos: "",
+    cuentaAsociadaId: "",
   });
   const [cardForm, setCardForm] =
     React.useState<CardFormState>(initialCardForm);
@@ -938,7 +940,8 @@ export default function Home() {
         cardForm.pagoMinimoMes !== initialCardForm.pagoMinimoMes ||
         cardForm.diaCorte !== initialCardForm.diaCorte ||
         cardForm.diaPago !== initialCardForm.diaPago ||
-        cardForm.ultimos4Digitos !== initialCardForm.ultimos4Digitos
+        cardForm.ultimos4Digitos !== initialCardForm.ultimos4Digitos ||
+        cardForm.cuentaAsociadaId !== initialCardForm.cuentaAsociadaId
       );
     }
     return (
@@ -979,6 +982,11 @@ export default function Home() {
     setInitialAccountForm(cleanAcc);
     setAccountForm(cleanAcc);
 
+    const defaultBankForCard =
+      preselectedAccountId ??
+      bankAccountsOnly[0]?.id ??
+      summary?.accounts[0]?.id ??
+      "";
     const cleanCard: CardFormState = {
       nombre: "",
       cupo: "",
@@ -989,6 +997,7 @@ export default function Home() {
       diaPago: "",
       costoAvance: "",
       ultimos4Digitos: "",
+      cuentaAsociadaId: defaultBankForCard,
     };
     setInitialCardForm(cleanCard);
     setCardForm(cleanCard);
@@ -1041,6 +1050,7 @@ export default function Home() {
       ultimos4Digitos: card.ultimos4Digitos
         ? Number(card.ultimos4Digitos)
         : "",
+      cuentaAsociadaId: card.cuentaAsociadaId ?? "",
     };
     setInitialCardForm(state);
     setCardForm(state);
@@ -1625,7 +1635,7 @@ export default function Home() {
     );
 
     // =========================================================================
-    // CASO 1: REGISTRAR COMPRA A CUOTAS O PARA AMIGO DESDE NUEVO MOVIMIENTO
+    // CASO 1: REGISTRAR COMPRA A CUOTAS, AVANCE O COMPRA PARA AMIGO DESDE NUEVO MOVIMIENTO
     // =========================================================================
     const isCardPurchaseAtCuotasOrFriend =
       !txForm.id &&
@@ -1634,7 +1644,8 @@ export default function Home() {
       !txForm.esGastoFijo &&
       (txForm.modalTab === "cuotas" ||
         Number(txForm.cuotasTarjeta || 1) > 1 ||
-        !txForm.esPropia);
+        !txForm.esPropia ||
+        txForm.esAvance);
 
     if (isCardPurchaseAtCuotasOrFriend) {
       let tarjetaId = txForm.sourceTarget.startsWith("card:")
@@ -1661,6 +1672,20 @@ export default function Home() {
         txForm.nota.toLowerCase().includes("avance");
       const selectedCard = summary?.cards.find((c) => c.id === tarjetaId);
       const comisionAvance = isAvance ? (selectedCard?.costoAvance ?? null) : null;
+      const advanceDepositAccId =
+        txForm.cuentaDestinoId || selectedCard?.cuentaAsociadaId || "";
+
+      if (isAvance && !txForm.yaIncluidoEnDeudaInicial && !advanceDepositAccId) {
+        setFormError(
+          "Selecciona la cuenta bancaria donde se deposita el avance (o enlaza una cuenta a esta tarjeta).",
+        );
+        setSaving(false);
+        return;
+      }
+
+      const descLabel =
+        txForm.nota.trim() ||
+        (isAvance ? "Avance en efectivo" : "Compra a cuotas");
 
       try {
         // 1. Guardar en Compras a Cuotas (calcula amortización y tabla de intereses)
@@ -1668,9 +1693,7 @@ export default function Home() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            descripcion:
-              txForm.nota.trim() ||
-              (isAvance ? "Avance en efectivo" : "Compra a cuotas"),
+            descripcion: descLabel,
             tarjetaId,
             montoTotal: Number(txForm.monto),
             cuotas: Number(txForm.cuotasTarjeta || 1),
@@ -1692,7 +1715,12 @@ export default function Home() {
           return;
         }
 
-        // 2. Si es para un amigo, registrar de inmediato en Cuentas por Cobrar
+        const instData = (await instRes.json().catch(() => null)) as {
+          installment?: { id?: string };
+        } | null;
+        const createdInstallmentId = instData?.installment?.id ?? null;
+
+        // 2. Si es para un amigo, registrar de inmediato en Compras para Amigos ENLAZADA a la compra
         if (!txForm.esPropia && txForm.amigoAsignado.trim()) {
           await fetch("/api/receivables", {
             method: "POST",
@@ -1706,15 +1734,13 @@ export default function Home() {
               cuotasAcordadas: Number(txForm.cuotasTarjeta || 1),
               tasaEfectivaAnual: Number(txForm.tasaEATarjeta || 0),
               fechaPrestamo: txForm.fecha,
-              cuentaDestinoId: null,
-              compraAsociadaId: null,
-              compraAsociadaDescripcion:
-                txForm.nota.trim() || "Compra a cuotas",
+              compraAsociadaId: createdInstallmentId,
+              nota: `${isAvance ? "Avance" : "Compra"} enlazada a ${selectedCard?.nombre ?? "tarjeta"}`,
             }),
           });
         }
 
-        // 3. Guardar también en la tabla de Movimientos
+        // 3. Guardar el cargo en la tarjeta de crédito (descuenta cupo disponible y suma a la deuda)
         await fetch("/api/transactions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1727,17 +1753,68 @@ export default function Home() {
             bolsilloId: null,
             cuentaDestinoId: null,
             categoria: isAvance ? "avances" : txForm.categoria || "otros",
-            nota:
-              txForm.nota.trim() ||
-              (isAvance ? "Avance en efectivo" : "Compra a cuotas"),
+            nota: descLabel,
             textoOriginal: txForm.textoOriginal.trim() || null,
             yaIncluidoEnDeudaInicial: txForm.yaIncluidoEnDeudaInicial,
           }),
         });
 
+        // 4. Si es un avance nuevo: sumar comisión de avance a la deuda de la tarjeta (si aplica)
+        //    y depositar automáticamente el monto del avance en la cuenta bancaria enlazada
+        if (isAvance && !txForm.yaIncluidoEnDeudaInicial) {
+          if (comisionAvance && comisionAvance > 0) {
+            await fetch("/api/transactions", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                tipo: "gasto",
+                monto: comisionAvance,
+                fecha: txForm.fecha,
+                tarjetaId,
+                cuentaId: null,
+                bolsilloId: null,
+                cuentaDestinoId: null,
+                categoria: "comision_avance",
+                nota: `Comisión avance ${selectedCard?.nombre ?? "tarjeta"}: ${descLabel}`,
+                textoOriginal: null,
+                yaIncluidoEnDeudaInicial: false,
+              }),
+            });
+          }
+
+          if (advanceDepositAccId) {
+            await fetch("/api/transactions", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                tipo: "ingreso",
+                monto: Number(txForm.monto),
+                fecha: txForm.fecha,
+                cuentaId: advanceDepositAccId,
+                tarjetaId: null,
+                bolsilloId: null,
+                cuentaDestinoId: null,
+                categoria: "avance_tarjeta",
+                nota: `Depósito avance ${selectedCard?.nombre ?? "tarjeta"}: ${descLabel}`,
+                textoOriginal: null,
+              }),
+            });
+          }
+        }
+
         setTxModalOpen(false);
         setSaving(false);
-        showToast("saved", "¡Compra a cuotas registrada con éxito!");
+        const depositAccName = bankAccountsOnly.find(
+          (a) => a.id === advanceDepositAccId,
+        )?.nombre;
+        showToast(
+          "saved",
+          isAvance && !txForm.yaIncluidoEnDeudaInicial && depositAccName
+            ? `¡Avance registrado! Cupo descontado y +$ ${formatWithThousandsDots(Number(txForm.monto))} sumados a ${depositAccName}.`
+            : !txForm.esPropia
+              ? `¡Compra registrada en tarjeta y asignada a ${txForm.amigoAsignado.trim()}!`
+              : "¡Compra a cuotas registrada con éxito!",
+        );
         await loadData();
         return;
       } catch {
@@ -2159,6 +2236,18 @@ export default function Home() {
       return;
     }
 
+    if (
+      entityTab === "card" &&
+      !cardForm.id &&
+      bankAccountsOnly.length > 0 &&
+      !cardForm.cuentaAsociadaId
+    ) {
+      setFormError(
+        "Selecciona la cuenta bancaria a la que se enlaza esta tarjeta (para depositar avances).",
+      );
+      return;
+    }
+
     setSaving(true);
     setFormError(null);
     showToast(
@@ -2216,6 +2305,7 @@ export default function Home() {
             ultimos4Digitos: cardForm.ultimos4Digitos
               ? String(cardForm.ultimos4Digitos).padStart(4, "0")
               : null,
+            cuentaAsociadaId: cardForm.cuentaAsociadaId || null,
           }),
         });
         if (!res.ok) {
@@ -4010,6 +4100,29 @@ export default function Home() {
                                   </span>
                                 </div>
 
+                                <div className="flex items-center justify-between rounded-xl bg-white/10 px-2.5 py-1.5 text-[11px] text-white/90">
+                                  <span className="inline-flex items-center gap-1.5 truncate">
+                                    <Landmark className="h-3.5 w-3.5 text-emerald-300 shrink-0" />
+                                    {card.cuentaAsociadaNombre ? (
+                                      <span className="truncate">
+                                        Cuenta avances:{" "}
+                                        <strong>{card.cuentaAsociadaNombre}</strong>
+                                      </span>
+                                    ) : (
+                                      <span className="text-amber-200">
+                                        Sin cuenta bancaria enlazada
+                                      </span>
+                                    )}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditCardModal(card)}
+                                    className="shrink-0 font-semibold text-emerald-300 hover:underline cursor-pointer ml-2"
+                                  >
+                                    {card.cuentaAsociadaNombre ? "Cambiar" : "Enlazar"}
+                                  </button>
+                                </div>
+
                                 <div className="grid grid-cols-2 gap-2">
                                   <button
                                     type="button"
@@ -5479,19 +5592,59 @@ export default function Home() {
                             <input
                               type="checkbox"
                               checked={txForm.esAvance}
-                              onChange={(e) =>
+                              onChange={(e) => {
+                                const checked = e.target.checked;
                                 setTxForm((prev) => ({
                                   ...prev,
-                                  esAvance: e.target.checked,
-                                }))
-                              }
+                                  esAvance: checked,
+                                  cuentaDestinoId: checked
+                                    ? prev.cuentaDestinoId ||
+                                      selectedCardObj?.cuentaAsociadaId ||
+                                      bankAccountsOnly[0]?.id ||
+                                      ""
+                                    : prev.cuentaDestinoId,
+                                }));
+                              }}
                               className="mt-0.5 h-4 w-4 rounded accent-amber-600"
                             />
                             <span className="text-muted-foreground leading-tight">
-                              <strong className="text-foreground">Avance en efectivo:</strong> aplica comisión de avance si aplica.
+                              <strong className="text-foreground">Avance en efectivo:</strong> suma el dinero a tu cuenta bancaria y aplica comisión si tiene.
                             </span>
                           </label>
                         </div>
+
+                        {txForm.esAvance && !txForm.yaIncluidoEnDeudaInicial && (
+                          <div className="space-y-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-foreground">
+                                Cuenta bancaria donde se deposita el avance *
+                              </label>
+                              <SearchableSelect
+                                options={bankAccountSelectOptions}
+                                value={
+                                  txForm.cuentaDestinoId ||
+                                  selectedCardObj?.cuentaAsociadaId ||
+                                  ""
+                                }
+                                onChange={(val) =>
+                                  setTxForm((prev) => ({
+                                    ...prev,
+                                    cuentaDestinoId: val,
+                                  }))
+                                }
+                                placeholder="Selecciona la cuenta bancaria..."
+                                searchPlaceholder="Buscar Davivienda, Nequi..."
+                              />
+                            </div>
+                            <p className="text-[11px] text-emerald-800 dark:text-emerald-200">
+                              💵 Al guardar, se <strong>descuenta del cupo de {selectedCardObj?.nombre ?? "la tarjeta"}</strong>
+                              {selectedCardObj?.costoAvance
+                                ? ` (+ $ ${formatWithThousandsDots(selectedCardObj.costoAvance)} comisión avance)`
+                                : ""}{" "}
+                              y se <strong>suma automáticamente al saldo de la cuenta bancaria elegida</strong>.
+                            </p>
+                          </div>
+                        )}
                       </div>
                     ) : null
                   ) : (
@@ -6523,6 +6676,24 @@ export default function Home() {
                     suffix="del mes"
                   />
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">
+                  Cuenta bancaria asociada (para avances){!cardForm.id ? " *" : ""}
+                </label>
+                <SearchableSelect
+                  options={bankAccountSelectOptions}
+                  value={cardForm.cuentaAsociadaId}
+                  onChange={(val) =>
+                    setCardForm((prev) => ({ ...prev, cuentaAsociadaId: val }))
+                  }
+                  placeholder="Selecciona la cuenta bancaria vinculada..."
+                  searchPlaceholder="Buscar Davivienda, Nequi..."
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Cuando hagas un avance con esta tarjeta, el dinero se sumará automáticamente a esta cuenta bancaria.
+                </p>
               </div>
 
               <div className="space-y-1.5">

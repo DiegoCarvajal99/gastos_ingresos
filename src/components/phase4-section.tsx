@@ -71,6 +71,9 @@ interface PaymentFormState {
   amigo: string;
   concepto: string;
   saldoPendiente: number;
+  cuotaSugeridaAmigo: number;
+  tarjetaNombre: string | null;
+  tipoAbono: "cuota" | "abono_capital";
   monto: number | "";
   fecha: string;
   cuentaId: string;
@@ -128,6 +131,9 @@ export function Phase4Section({
     amigo: "",
     concepto: "",
     saldoPendiente: 0,
+    cuotaSugeridaAmigo: 0,
+    tarjetaNombre: null,
+    tipoAbono: "cuota",
     monto: "",
     fecha: getTodayISO(),
     cuentaId: "",
@@ -449,14 +455,27 @@ export function Phase4Section({
       return;
     }
     setFormError(null);
+    // Si la cuota de este ciclo está pendiente por cobrar, sugerir "cuota";
+    // si ya pagó la cuota de este ciclo, sugerir "abono_capital" (reducción de cuota).
+    const defaultTipo: "cuota" | "abono_capital" = item.listoParaCobrarEnInicio
+      ? "cuota"
+      : "abono_capital";
+    const defaultMonto =
+      defaultTipo === "cuota"
+        ? item.cuotaSugeridaAmigo || item.saldoPendiente
+        : "";
+    const bankAccs = balances.accounts.filter((a) => a.tipo !== "efectivo");
     const clean: PaymentFormState = {
       receivableId: item.id,
       amigo: item.amigo,
       concepto: item.concepto,
       saldoPendiente: item.saldoPendiente,
-      monto: item.saldoPendiente,
+      cuotaSugeridaAmigo: item.cuotaSugeridaAmigo,
+      tarjetaNombre: item.tarjetaNombre ?? null,
+      tipoAbono: defaultTipo,
+      monto: defaultMonto,
       fecha: getTodayISO(),
-      cuentaId: balances.accounts[0].id,
+      cuentaId: bankAccs[0]?.id ?? balances.accounts[0].id,
       nota: "",
     };
     setInitialPayForm(clean);
@@ -472,7 +491,12 @@ export function Phase4Section({
 
     setSaving(true);
     setFormError(null);
-    showToast("saving", `Registrando abono de ${payForm.amigo}...`);
+    showToast(
+      "saving",
+      payForm.tipoAbono === "abono_capital"
+        ? `Aplicando abono a capital de ${payForm.amigo}...`
+        : `Registrando cuota de ${payForm.amigo}...`,
+    );
 
     try {
       const res = await fetch(
@@ -484,6 +508,7 @@ export function Phase4Section({
             monto: Number(payForm.monto),
             fecha: payForm.fecha,
             cuentaId: payForm.cuentaId,
+            tipoAbono: payForm.tipoAbono,
             nota: payForm.nota.trim() || null,
           }),
         },
@@ -497,7 +522,14 @@ export function Phase4Section({
       }
 
       setPayModalOpen(false);
-      showToast("saved", "¡Abono registrado en cuenta bancaria!");
+      showToast(
+        "saved",
+        payForm.tarjetaNombre
+          ? payForm.tipoAbono === "abono_capital"
+            ? `¡Abono a capital aplicado y descontado de ${payForm.tarjetaNombre}!`
+            : `¡Cuota registrada y descontada de ${payForm.tarjetaNombre}!`
+          : "¡Abono registrado en cuenta bancaria!",
+      );
       await Promise.all([loadPhase4Data(), onDataChange()]);
     } catch {
       setFormError("Error de conexión al guardar el abono");
@@ -981,10 +1013,69 @@ export function Phase4Section({
         description={`Concepto: ${payForm.concepto} · Saldo pendiente: $ ${formatWithThousandsDots(payForm.saldoPendiente)}`}
       >
         <form onSubmit={handleSavePayment} className="space-y-3.5">
+          {/* Selector de tipo: Pago de cuota mensual vs Abono extraordinario a capital */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-foreground">
+              ¿Qué tipo de abono es? *
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 rounded-xl bg-muted/60 p-1 border border-border/60">
+              <button
+                type="button"
+                onClick={() =>
+                  setPayForm((prev) => ({
+                    ...prev,
+                    tipoAbono: "cuota",
+                    monto: prev.cuotaSugeridaAmigo || prev.saldoPendiente,
+                  }))
+                }
+                className={cn(
+                  "rounded-lg px-2.5 py-2 text-left text-xs transition-all cursor-pointer",
+                  payForm.tipoAbono === "cuota"
+                    ? "bg-card text-foreground shadow-xs font-bold ring-1 ring-teal-500/40"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <span className="block">Pago de cuota del mes</span>
+                <span className="block text-[10px] font-normal text-muted-foreground">
+                  Avanza +1 cuota pagada
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setPayForm((prev) => ({
+                    ...prev,
+                    tipoAbono: "abono_capital",
+                  }))
+                }
+                className={cn(
+                  "rounded-lg px-2.5 py-2 text-left text-xs transition-all cursor-pointer",
+                  payForm.tipoAbono === "abono_capital"
+                    ? "bg-card text-foreground shadow-xs font-bold ring-1 ring-emerald-500/40"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <span className="block">Abono a capital</span>
+                <span className="block text-[10px] font-normal text-muted-foreground">
+                  NO suma cuota · baja cuota y prorratea intereses
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {payForm.tarjetaNombre && (
+            <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-200">
+              💳 <strong>Automático en {payForm.tarjetaNombre}:</strong> al guardar, <strong>se descuenta de tu cuenta bancaria</strong>, se reduce la deuda de la tarjeta y sube tu cupo disponible
+              {payForm.tipoAbono === "abono_capital"
+                ? " (manteniendo los mismos meses restantes y prorrateando intereses por días desde esta fecha)."
+                : "."}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground">
-                Monto que te pagó
+                {payForm.tarjetaNombre ? "Monto del abono *" : "Monto que te pagó *"}
               </label>
               <CurrencyInput
                 value={payForm.monto}
@@ -1011,7 +1102,9 @@ export function Phase4Section({
 
           <div className="space-y-1">
             <label className="text-xs font-semibold text-foreground">
-              ¿A qué cuenta bancaria entró el dinero?
+              {payForm.tarjetaNombre
+                ? "¿Desde qué cuenta bancaria sale el abono?"
+                : "¿A qué cuenta bancaria entró el dinero?"}
             </label>
             <SearchableSelect
               options={accountSelectOptions}

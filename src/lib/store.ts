@@ -58,6 +58,8 @@ export const cardSchema = z.object({
     .nullable()
     .optional(),
   ultimos4Digitos: z.string().max(4).nullable().optional(),
+  cupoRetenido: z.number().int().min(0).nullable().optional(),
+  cuentaAsociadaId: z.string().nullable().optional(),
 });
 
 export type CardInput = z.infer<typeof cardSchema>;
@@ -383,16 +385,19 @@ export const receivablePaymentSchema = z.object({
   cuentaId: z
     .string()
     .min(1, "Selecciona la cuenta bancaria donde entró el abono"),
+  tipoAbono: z.enum(["cuota", "abono_capital"]).optional().default("cuota"),
   nota: z.string().max(200).nullable().optional(),
 });
 
 export type ReceivablePaymentInput = z.infer<typeof receivablePaymentSchema>;
 
-export interface ReceivablePayment extends ReceivablePaymentInput {
+export interface ReceivablePayment extends Omit<ReceivablePaymentInput, "tipoAbono"> {
   id: string;
   receivableId: string;
+  tipoAbono?: "cuota" | "abono_capital";
   cuentaNombre?: string;
   transactionId?: string | null;
+  cardPaymentTxId?: string | null;
   createdAt: string;
 }
 
@@ -664,6 +669,7 @@ export async function adjustCardStatement(
     diaPago: card.diaPago,
     costoAvance: card.costoAvance,
     ultimos4Digitos: card.ultimos4Digitos,
+    cupoRetenido: 0,
   });
 
   // 2. Marcar todas las compras previas con esta tarjeta como ya incluidas en este extracto
@@ -1058,6 +1064,55 @@ export async function deleteTransaction(
         // No bloquear la eliminación del movimiento
       }
     }
+
+    // Si este pago_tarjeta estaba vinculado a un abono de un amigo (cuota o capital), eliminarlo también en Cuentas por Cobrar
+    try {
+      if (firebaseConfigured()) {
+        const recSnap = await getDb().collection("receivables").get();
+        for (const recDoc of recSnap.docs) {
+          const recData = recDoc.data() as Omit<Receivable, "id" | "payments">;
+          const paySnap = await recDoc.ref
+            .collection("payments")
+            .where("transactionId", "==", id)
+            .get();
+          for (const payDoc of paySnap.docs) {
+            const payData = payDoc.data() as Omit<ReceivablePayment, "id">;
+            await payDoc.ref.delete();
+            if (
+              !wasCapitalPrepayment &&
+              payData.tipoAbono !== "abono_capital" &&
+              recData.compraAsociadaId
+            ) {
+              const instSnap = await getDb()
+                .collection("installmentPurchases")
+                .doc(recData.compraAsociadaId)
+                .get();
+              if (instSnap.exists) {
+                const instData = instSnap.data() as Omit<InstallmentPurchase, "id">;
+                if (instData.cuotasPagadas > 0) {
+                  await instSnap.ref.update({
+                    cuotasPagadas: Math.max(0, instData.cuotasPagadas - 1),
+                  });
+                }
+              }
+            }
+          }
+        }
+      } else {
+        const db = await readLocalDb();
+        let changed = false;
+        for (const rec of db.receivables) {
+          const before = (rec.payments ?? []).length;
+          rec.payments = (rec.payments ?? []).filter(
+            (p) => p.transactionId !== id && p.cardPaymentTxId !== id,
+          );
+          if (rec.payments.length !== before) changed = true;
+        }
+        if (changed) await writeLocalDb(db);
+      }
+    } catch {
+      // No bloquear la eliminación del movimiento
+    }
   }
 
   // 2. Si estaba vinculada como pago de una factura/suscripción, devolverla a pendiente
@@ -1080,30 +1135,64 @@ export async function deleteTransaction(
   }
 
   // 3. Si era un abono de un amigo (cobro_amigo), eliminar también ese abono en Cuentas por Cobrar
+  //    y revertir el pago automático a tarjeta / cuota asociada si existía.
   if (deletedTx.categoria === "cobro_amigo") {
     try {
       if (firebaseConfigured()) {
         const recSnap = await getDb().collection("receivables").get();
         for (const recDoc of recSnap.docs) {
+          const recData = recDoc.data() as Omit<Receivable, "id" | "payments">;
           const paySnap = await recDoc.ref
             .collection("payments")
             .where("transactionId", "==", id)
             .get();
           for (const payDoc of paySnap.docs) {
+            const payData = payDoc.data() as Omit<ReceivablePayment, "id">;
             await payDoc.ref.delete();
+            if (payData.cardPaymentTxId) {
+              await deleteTransaction(payData.cardPaymentTxId);
+            }
+            if (
+              payData.tipoAbono !== "abono_capital" &&
+              recData.compraAsociadaId
+            ) {
+              const instSnap = await getDb()
+                .collection("installmentPurchases")
+                .doc(recData.compraAsociadaId)
+                .get();
+              if (instSnap.exists) {
+                const instData = instSnap.data() as Omit<InstallmentPurchase, "id">;
+                if (instData.cuotasPagadas > 0) {
+                  await instSnap.ref.update({
+                    cuotasPagadas: Math.max(0, instData.cuotasPagadas - 1),
+                  });
+                }
+              }
+            }
           }
         }
       } else {
         const db = await readLocalDb();
         let changed = false;
+        const cardTxIdsToDelete: string[] = [];
         for (const rec of db.receivables) {
-          const before = (rec.payments ?? []).length;
-          rec.payments = (rec.payments ?? []).filter(
-            (p) => p.transactionId !== id,
+          const matched = (rec.payments ?? []).filter(
+            (p) => p.transactionId === id,
           );
-          if (rec.payments.length !== before) changed = true;
+          if (matched.length > 0) {
+            changed = true;
+            for (const m of matched) {
+              if (m.cardPaymentTxId) cardTxIdsToDelete.push(m.cardPaymentTxId);
+            }
+            rec.payments = (rec.payments ?? []).filter(
+              (p) => p.transactionId !== id,
+            );
+          }
         }
         if (changed) await writeLocalDb(db);
+        for (const cTxId of cardTxIdsToDelete) {
+          await deleteTransaction(cTxId);
+        }
       }
     } catch {
       // No bloquear la eliminación del movimiento
@@ -1951,12 +2040,135 @@ export async function addReceivablePayment(
   receivableId: string,
   input: ReceivablePaymentInput,
 ): Promise<ReceivablePayment | null> {
+  const tipoAbono = input.tipoAbono ?? "cuota";
+  const labelTipo =
+    tipoAbono === "abono_capital" ? "Abono a capital" : "Pago de cuota";
+
   if (firebaseConfigured()) {
     const docRef = getDb().collection("receivables").doc(receivableId);
     const snap = await docRef.get();
     if (!snap.exists) return null;
     const rec = snap.data() as Omit<Receivable, "id" | "payments">;
 
+    // Si la compra está enlazada a una tarjeta de crédito:
+    // El dinero SALE de la cuenta bancaria elegida (gasto pago_tarjeta) y va directo a reducir
+    // la deuda / subir el cupo disponible de la tarjeta (NO crea ingreso duplicado en la cuenta).
+    if (rec.compraAsociadaId) {
+      const [instList, cards, accounts] = await Promise.all([
+        listInstallmentPurchases(),
+        listCards(),
+        listAccounts(),
+      ]);
+      const linked = instList.find((i) => i.id === rec.compraAsociadaId);
+      if (linked) {
+        const accObj = accounts.find((a) => a.id === input.cuentaId);
+        const cardTx = await createTransaction({
+          tipo: "gasto",
+          monto: input.monto,
+          fecha: input.fecha,
+          cuentaId: input.cuentaId,
+          cuentaDestinoId: null,
+          tarjetaId: linked.tarjetaId,
+          bolsilloId: null,
+          categoria: "pago_tarjeta",
+          nota:
+            tipoAbono === "abono_capital"
+              ? `Abono a capital amigo (${rec.amigo}): ${linked.descripcion}${input.nota ? ` — ${input.nota}` : ""}`
+              : `Pago cuota amigo (${rec.amigo}): ${linked.descripcion}${input.nota ? ` — ${input.nota}` : ""}`,
+          textoOriginal: null,
+        });
+
+        if (tipoAbono === "abono_capital") {
+          const cardNameMap = new Map(cards.map((c) => [c.id, c.nombre]));
+          const cardCorteMap = new Map(cards.map((c) => [c.id, c.diaCorte]));
+          const cardCostoAvanceMap = new Map<string, number>();
+          for (const c of cards) {
+            if (c.costoAvance) cardCostoAvanceMap.set(c.id, c.costoAvance);
+          }
+          const enriched = enrichInstallmentPurchase(
+            linked,
+            cardNameMap,
+            cardCorteMap,
+            cardCostoAvanceMap,
+          );
+          const capEntry: InstallmentCapitalPayment = {
+            id: `cap-${randomUUID().slice(0, 8)}`,
+            fecha: input.fecha,
+            monto: input.monto,
+            cuentaId: input.cuentaId,
+            cuentaNombre: accObj?.nombre ?? "Cuenta",
+            cuotaDespuesDe: linked.cuotasPagadas,
+            transactionId: cardTx.id,
+            nota: input.nota?.trim() || `Abono a capital de ${rec.amigo}`,
+            createdAt: new Date().toISOString(),
+          };
+          const nextAbonos = [...(linked.abonosCapital ?? []), capEntry];
+          const liquidaTotal =
+            enriched.saldoCapitalEstimado > 0 &&
+            input.monto >= enriched.saldoCapitalEstimado;
+          const nextCuotasPagadas = liquidaTotal
+            ? linked.cuotas
+            : linked.cuotasPagadas;
+          const { id: _id, ...restInst } = {
+            ...linked,
+            abonosCapital: nextAbonos,
+            cuotasPagadas: nextCuotasPagadas,
+            cuotaManual: null,
+          };
+          void _id;
+          await getDb()
+            .collection("installmentPurchases")
+            .doc(linked.id)
+            .set(restInst);
+        } else {
+          if (linked.cuotasPagadas < linked.cuotas) {
+            await updateInstallmentPurchase(linked.id, {
+              descripcion: linked.descripcion,
+              tarjetaId: linked.tarjetaId,
+              montoTotal: linked.montoTotal,
+              cuotas: linked.cuotas,
+              cuotasPagadas: Math.min(linked.cuotas, linked.cuotasPagadas + 1),
+              tasaEfectivaAnual: linked.tasaEfectivaAnual,
+              fechaCompra: linked.fechaCompra,
+              esAvance: linked.esAvance,
+              costoAvance: linked.costoAvance,
+              cuotaManual: linked.cuotaManual,
+            });
+          }
+          const cardObj = cards.find((c) => c.id === linked.tarjetaId);
+          if (cardObj && cardObj.pagoMinimoMes && cardObj.pagoMinimoMes > 0) {
+            await updateCard(cardObj.id, {
+              nombre: cardObj.nombre,
+              cupo: cardObj.cupo,
+              deudaInicial: cardObj.deudaInicial ?? 0,
+              pagoMinimoMes: Math.max(0, cardObj.pagoMinimoMes - input.monto),
+              diaCorte: cardObj.diaCorte,
+              diaPago: cardObj.diaPago,
+              costoAvance: cardObj.costoAvance ?? null,
+              ultimos4Digitos: cardObj.ultimos4Digitos ?? null,
+            });
+          }
+        }
+
+        const payment: ReceivablePayment = {
+          id: `pay-${randomUUID().slice(0, 8)}`,
+          receivableId,
+          fecha: input.fecha,
+          monto: input.monto,
+          cuentaId: input.cuentaId,
+          tipoAbono,
+          nota: input.nota ?? null,
+          transactionId: cardTx.id,
+          cardPaymentTxId: cardTx.id,
+          createdAt: new Date().toISOString(),
+        };
+        const { id, ...rest } = payment;
+        await docRef.collection("payments").doc(id).set(rest);
+        return payment;
+      }
+    }
+
+    // Préstamo personal NO enlazado a tarjeta: entra como ingreso a la cuenta elegida
     const tx = await createTransaction({
       tipo: "ingreso",
       monto: input.monto,
@@ -1966,7 +2178,7 @@ export async function addReceivablePayment(
       tarjetaId: null,
       bolsilloId: null,
       categoria: "cobro_amigo",
-      nota: `Abono de ${rec.amigo} — ${rec.concepto}${input.nota ? ` (${input.nota})` : ""}`,
+      nota: `${labelTipo} de ${rec.amigo} — ${rec.concepto}${input.nota ? ` (${input.nota})` : ""}`,
       textoOriginal: null,
     });
 
@@ -1976,41 +2188,15 @@ export async function addReceivablePayment(
       fecha: input.fecha,
       monto: input.monto,
       cuentaId: input.cuentaId,
+      tipoAbono,
       nota: input.nota ?? null,
       transactionId: tx.id,
+      cardPaymentTxId: null,
       createdAt: new Date().toISOString(),
     };
 
     const { id, ...rest } = payment;
     await docRef.collection("payments").doc(id).set(rest);
-
-    // Si está enlazada a una compra a cuotas, sincronizar cuotasPagadas al registrar abono del amigo
-    if (rec.compraAsociadaId) {
-      const instList = await listInstallmentPurchases();
-      const linked = instList.find((i) => i.id === rec.compraAsociadaId);
-      if (linked && linked.cuotasPagadas < linked.cuotas) {
-        const capitalPorCuota = rec.montoCobrar / Math.max(1, rec.cuotasAcordadas);
-        if (input.monto >= capitalPorCuota * 0.5) {
-          const cuotasAvance = Math.max(
-            1,
-            Math.round(input.monto / Math.max(1, capitalPorCuota)),
-          );
-          await updateInstallmentPurchase(linked.id, {
-            descripcion: linked.descripcion,
-            tarjetaId: linked.tarjetaId,
-            montoTotal: linked.montoTotal,
-            cuotas: linked.cuotas,
-            cuotasPagadas: Math.min(linked.cuotas, linked.cuotasPagadas + cuotasAvance),
-            tasaEfectivaAnual: linked.tasaEfectivaAnual,
-            fechaCompra: linked.fechaCompra,
-            esAvance: linked.esAvance,
-            costoAvance: linked.costoAvance,
-            cuotaManual: linked.cuotaManual,
-          });
-        }
-      }
-    }
-
     return payment;
   }
 
@@ -2018,6 +2204,77 @@ export async function addReceivablePayment(
   const idx = db.receivables.findIndex((r) => r.id === receivableId);
   if (idx === -1) return null;
   const rec = db.receivables[idx];
+
+  if (rec.compraAsociadaId) {
+    const instIdx = db.installmentPurchases.findIndex(
+      (i) => i.id === rec.compraAsociadaId,
+    );
+    if (instIdx !== -1) {
+      const linked = db.installmentPurchases[instIdx];
+      const accObj = db.accounts.find((a) => a.id === input.cuentaId);
+      const cardTxId = `tx-${randomUUID().slice(0, 8)}`;
+      db.transactions.unshift({
+        id: cardTxId,
+        tipo: "gasto",
+        monto: input.monto,
+        fecha: input.fecha,
+        cuentaId: input.cuentaId,
+        cuentaDestinoId: null,
+        tarjetaId: linked.tarjetaId,
+        bolsilloId: null,
+        categoria: "pago_tarjeta",
+        nota:
+          tipoAbono === "abono_capital"
+            ? `Abono a capital amigo (${rec.amigo}): ${linked.descripcion}`
+            : `Pago cuota amigo (${rec.amigo}): ${linked.descripcion}`,
+        textoOriginal: null,
+        createdAt: new Date().toISOString(),
+      });
+
+      if (tipoAbono === "abono_capital") {
+        const capEntry: InstallmentCapitalPayment = {
+          id: `cap-${randomUUID().slice(0, 8)}`,
+          fecha: input.fecha,
+          monto: input.monto,
+          cuentaId: input.cuentaId,
+          cuentaNombre: accObj?.nombre ?? "Cuenta",
+          cuotaDespuesDe: linked.cuotasPagadas,
+          transactionId: cardTxId,
+          nota: input.nota?.trim() || `Abono a capital de ${rec.amigo}`,
+          createdAt: new Date().toISOString(),
+        };
+        db.installmentPurchases[instIdx] = {
+          ...linked,
+          abonosCapital: [...(linked.abonosCapital ?? []), capEntry],
+          cuotaManual: null,
+        };
+      } else if (linked.cuotasPagadas < linked.cuotas) {
+        db.installmentPurchases[instIdx] = {
+          ...linked,
+          cuotasPagadas: Math.min(linked.cuotas, linked.cuotasPagadas + 1),
+        };
+      }
+
+      const payment: ReceivablePayment = {
+        id: `pay-${randomUUID().slice(0, 8)}`,
+        receivableId,
+        fecha: input.fecha,
+        monto: input.monto,
+        cuentaId: input.cuentaId,
+        tipoAbono,
+        nota: input.nota ?? null,
+        transactionId: cardTxId,
+        cardPaymentTxId: cardTxId,
+        createdAt: new Date().toISOString(),
+      };
+      db.receivables[idx].payments = [
+        payment,
+        ...(db.receivables[idx].payments ?? []),
+      ];
+      await writeLocalDb(db);
+      return payment;
+    }
+  }
 
   const txId = `tx-${randomUUID().slice(0, 8)}`;
   const tx: Transaction = {
@@ -2030,7 +2287,7 @@ export async function addReceivablePayment(
     tarjetaId: null,
     bolsilloId: null,
     categoria: "cobro_amigo",
-    nota: `Abono de ${rec.amigo} — ${rec.concepto}${input.nota ? ` (${input.nota})` : ""}`,
+    nota: `${labelTipo} de ${rec.amigo} — ${rec.concepto}${input.nota ? ` (${input.nota})` : ""}`,
     textoOriginal: null,
     createdAt: new Date().toISOString(),
   };
@@ -2041,8 +2298,10 @@ export async function addReceivablePayment(
     fecha: input.fecha,
     monto: input.monto,
     cuentaId: input.cuentaId,
+    tipoAbono,
     nota: input.nota ?? null,
     transactionId: tx.id,
+    cardPaymentTxId: null,
     createdAt: new Date().toISOString(),
   };
 
@@ -2102,10 +2361,10 @@ export async function settleCardFriendInstallments(
     const primeraCorte = firstCorteAfter(purchase.fechaCompra, cardDiaCorte);
     if (fecha < primeraCorte) continue;
 
-    // Verificar si ya tiene un pago registrado dentro de ESTE MISMO ciclo de corte
-    // (evita duplicar si el extracto se paga en varios abonos, ej. 30 Nov y 1 Dic)
+    // Verificar si ya tiene un pago de cuota registrado dentro de ESTE MISMO ciclo de corte
+    // (ignora abonos extraordinarios a capital y evita duplicar si el extracto se paga en varios abonos)
     const alreadyPaidThisCycle = (rec.payments ?? []).some(
-      (p) => p.fecha >= corteCicloActivo,
+      (p) => p.tipoAbono !== "abono_capital" && p.fecha >= corteCicloActivo,
     );
     if (alreadyPaidThisCycle) continue;
 
@@ -2134,6 +2393,7 @@ export async function settleCardFriendInstallments(
       fecha,
       monto: cuotaAmigo,
       cuentaId,
+      tipoAbono: "cuota" as const,
       nota: `Cuota mensual cubierta con pago de extracto ${tarjetaNombre}`,
       transactionId: null,
       createdAt: new Date().toISOString(),
@@ -2182,30 +2442,33 @@ export async function computeReceivablesSummary(): Promise<ReceivablesSummary> {
   const defaultCorte = cards[0]?.diaCorte ?? 15;
 
   const items: ComputedReceivable[] = rawReceivables.map((rec) => {
-    // Si está vinculada a una compra a cuotas, tomamos el día de corte de su tarjeta
+    // Si está vinculada a una compra a cuotas, tomamos el día de corte y abonos a capital de su tarjeta
     let diaCorte = defaultCorte;
     let tarjetaId: string | null = null;
     let tarjetaNombre: string | null = null;
-    if (rec.compraAsociadaId) {
-      const linkedInst = instFullMap.get(rec.compraAsociadaId);
-      if (linkedInst) {
-        tarjetaId = linkedInst.tarjetaId ?? null;
-        if (tarjetaId) {
-          tarjetaNombre = cardNameMap.get(tarjetaId) ?? null;
-          if (cardCorteMap.has(tarjetaId)) {
-            diaCorte = cardCorteMap.get(tarjetaId)!;
-          }
+    const linkedInst = rec.compraAsociadaId
+      ? instFullMap.get(rec.compraAsociadaId)
+      : undefined;
+    if (linkedInst) {
+      tarjetaId = linkedInst.tarjetaId ?? null;
+      if (tarjetaId) {
+        tarjetaNombre = cardNameMap.get(tarjetaId) ?? null;
+        if (cardCorteMap.has(tarjetaId)) {
+          diaCorte = cardCorteMap.get(tarjetaId)!;
         }
       }
     }
 
-    // Usar cálculo bancario idéntico a las compras a cuotas
+    // Usar cálculo bancario idéntico a las compras a cuotas (incluyendo abonos a capital y prorrateo diario)
+    const abonosCapitalLinked = linkedInst?.abonosCapital ?? [];
     const sched = buildBankSchedule(
       rec.montoCobrar,
       rec.cuotasAcordadas,
       rec.tasaEfectivaAnual,
       rec.fechaPrestamo,
       diaCorte,
+      linkedInst?.esAvance ? (linkedInst.costoAvance ?? null) : null,
+      abonosCapitalLinked,
     );
 
     const paymentsWithAccount = (rec.payments ?? []).map((p) => ({
@@ -2219,9 +2482,6 @@ export async function computeReceivablesSummary(): Promise<ReceivablesSummary> {
     );
 
     // Saldo real de capital y conteo exacto de cuotas pagadas / faltantes
-    const linkedInst = rec.compraAsociadaId
-      ? instFullMap.get(rec.compraAsociadaId)
-      : undefined;
     const capitalPorCuota = rec.montoCobrar / Math.max(1, rec.cuotasAcordadas);
     const cuotasAbonadasAprox = Math.min(
       rec.cuotasAcordadas,
@@ -2232,25 +2492,34 @@ export async function computeReceivablesSummary(): Promise<ReceivablesSummary> {
       : cuotasAbonadasAprox;
     const cuotasPendientes = Math.max(0, rec.cuotasAcordadas - cuotasPagadas);
 
-    const saldoPorCuotas =
-      cuotasPendientes <= 0
-        ? 0
-        : Math.round(rec.montoCobrar * (cuotasPendientes / Math.max(1, rec.cuotasAcordadas)));
-    const saldoPorAbonos = Math.max(0, rec.montoCobrar - totalAbonado);
-    const saldoCapitalPendiente = linkedInst
-      ? Math.min(saldoPorCuotas, saldoPorAbonos)
-      : saldoPorAbonos;
+    let saldoCapitalPendiente: number;
+    if (linkedInst) {
+      const baseSaldoDespuesDePagadas =
+        cuotasPagadas <= 0
+          ? rec.montoCobrar
+          : (sched.plan[cuotasPagadas - 1]?.saldo ?? 0);
+      const abonosAplicadosAhora = abonosCapitalLinked
+        .filter((a) => a.cuotaDespuesDe === cuotasPagadas)
+        .reduce((sum, a) => sum + a.monto, 0);
+      saldoCapitalPendiente = Math.max(
+        0,
+        baseSaldoDespuesDePagadas - abonosAplicadosAhora,
+      );
+    } else {
+      saldoCapitalPendiente = Math.max(0, rec.montoCobrar - totalAbonado);
+    }
 
+    const activa = cuotasPendientes > 0 && saldoCapitalPendiente > 0;
     const idxCuotaActual = Math.min(
       sched.plan.length - 1,
       Math.max(0, cuotasPagadas),
     );
     const planActual = sched.plan[idxCuotaActual] ?? null;
 
-    // Cuota sugerida del mes actual (capital fijo + interés sobre el saldo de este mes)
-    const cuotaCalculada = cuotasPendientes <= 0 ? 0 : planActual ? planActual.cuota : 0;
-    const capitalCuotaActual = cuotasPendientes <= 0 ? 0 : planActual ? planActual.capital : 0;
-    const interesCuotaActual = cuotasPendientes <= 0 ? 0 : planActual ? planActual.interes : 0;
+    // Cuota sugerida del mes actual (capital reducido + interés prorrateado por días)
+    const cuotaCalculada = activa && planActual ? planActual.cuota : 0;
+    const capitalCuotaActual = activa && planActual ? planActual.capital : 0;
+    const interesCuotaActual = activa && planActual ? planActual.interes : 0;
     const diasCuotaActual = planActual ? planActual.dias : 30;
 
     // El saldo pendiente a liquidar hoy es el saldo de capital restante
@@ -2308,7 +2577,7 @@ export async function computeReceivablesSummary(): Promise<ReceivablesSummary> {
         // Ya pasó la fecha de corte de este mes
         fechaCorteCicloActivo = corteMesActual;
         const pagadoEsteCiclo = paymentsWithAccount.some(
-          (p) => p.fecha >= corteMesActual,
+          (p) => p.tipoAbono !== "abono_capital" && p.fecha >= corteMesActual,
         );
         listoParaCobrarEnInicio = !pagadoEsteCiclo;
       } else {
@@ -2317,7 +2586,7 @@ export async function computeReceivablesSummary(): Promise<ReceivablesSummary> {
         const aplicabaCorteAnterior =
           !primeraFechaCorte || primeraFechaCorte <= corteMesAnterior;
         const pagadoCicloAnterior = paymentsWithAccount.some(
-          (p) => p.fecha >= corteMesAnterior,
+          (p) => p.tipoAbono !== "abono_capital" && p.fecha >= corteMesAnterior,
         );
         listoParaCobrarEnInicio = aplicabaCorteAnterior && !pagadoCicloAnterior;
       }
@@ -2424,6 +2693,7 @@ export interface ComputedCardUsage extends Card {
   cupoDisponible: number;
   proximoExtractoMes: string;
   consumosCicloActual: number;
+  cuentaAsociadaNombre?: string | null;
 }
 
 export interface BalancesSummary {
@@ -2784,9 +3054,12 @@ export async function computeBalances(mes?: string): Promise<BalancesSummary> {
     return {
       ...c,
       gastoAcumulado,
-      cupoDisponible: Math.max(0, c.cupo - gastoAcumulado),
+      cupoDisponible: Math.max(0, c.cupo - gastoAcumulado - (c.cupoRetenido ?? 0)),
       proximoExtractoMes,
       consumosCicloActual,
+      cuentaAsociadaNombre: c.cuentaAsociadaId
+        ? (accountNameMap.get(c.cuentaAsociadaId) ?? null)
+        : null,
     };
   });
 

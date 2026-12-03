@@ -19,6 +19,7 @@
 export interface CapitalPrepaymentRef {
   monto: number;
   cuotaDespuesDe: number; // número de cuotas ya pagadas al aplicar el abono a capital
+  fecha?: string; // YYYY-MM-DD para prorratear intereses diarios exactos en el ciclo
 }
 
 export interface BankScheduleRow {
@@ -103,23 +104,30 @@ export function buildBankSchedule(
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(fechaCompra);
 
   // Agrupar abonos extraordinarios a capital por cuota después de la cual se aplicaron
-  const abonosPorCuota = new Map<number, number>();
+  // (ordenados cronológicamente por fecha para prorrateo exacto de intereses diarios)
+  const abonosPorCuota = new Map<number, { monto: number; fecha?: string }[]>();
   if (Array.isArray(abonosCapital)) {
     for (const ab of abonosCapital) {
       if (ab.monto > 0) {
         const key = Math.max(0, Math.min(cuotas - 1, Math.floor(ab.cuotaDespuesDe)));
-        abonosPorCuota.set(key, (abonosPorCuota.get(key) ?? 0) + ab.monto);
+        const list = abonosPorCuota.get(key) ?? [];
+        list.push({ monto: ab.monto, fecha: ab.fecha });
+        abonosPorCuota.set(key, list);
       }
+    }
+    for (const list of abonosPorCuota.values()) {
+      list.sort((a, b) => (a.fecha ?? "").localeCompare(b.fecha ?? ""));
     }
   }
 
+  const compraMs = validDate ? parseISO(fechaCompra) : Date.now();
   let primerCorteMs: number;
   let diasPrimera = 30;
   if (validDate && diaCorte && diaCorte >= 1) {
     primerCorteMs = parseISO(firstCorteAfter(fechaCompra, diaCorte));
-    diasPrimera = Math.round((primerCorteMs - parseISO(fechaCompra)) / DAY_MS);
+    diasPrimera = Math.round((primerCorteMs - compraMs) / DAY_MS);
   } else {
-    primerCorteMs = (validDate ? parseISO(fechaCompra) : Date.now()) + 30 * DAY_MS;
+    primerCorteMs = compraMs + 30 * DAY_MS;
   }
   const primerCorte = new Date(primerCorteMs);
   const diaCorteEfectivo = diaCorte && diaCorte >= 1 ? diaCorte : primerCorte.getUTCDate();
@@ -128,6 +136,7 @@ export function buildBankSchedule(
   let totalIntereses = 0;
   let saldoPrevExacto = montoTotal;
   let saldoRedondeadoRestante = montoTotal;
+  let prevCorteMs = compraMs;
 
   for (let k = 1; k <= cuotas; k++) {
     const corteMs =
@@ -139,22 +148,56 @@ export function buildBankSchedule(
             diaCorteEfectivo,
           );
 
-    // Si hubo abono extraordinario a capital después de la cuota (k - 1),
-    // se resta del saldo y se recalcula la cuota sobre los MISMOS meses restantes (reducción de cuota).
-    const abonoPrevio = abonosPorCuota.get(k - 1) ?? 0;
-    if (abonoPrevio > 0) {
-      saldoPrevExacto = Math.max(0, saldoPrevExacto - abonoPrevio);
-      saldoRedondeadoRestante = Math.max(0, saldoRedondeadoRestante - abonoPrevio);
+    const dias = k === 1 ? diasPrimera : 30;
+
+    // Si hubo uno o más abonos extraordinarios a capital después de la cuota (k - 1),
+    // los bancos liquidan intereses diarios por tramos:
+    //   - Tramo 1: días transcurridos antes del abono sobre el saldo anterior.
+    //   - Tramo 2: días restantes hasta el corte sobre el nuevo saldo reducido.
+    // Y el capital mensual se recalcula sobre los MISMOS meses restantes (reducción de cuota).
+    const abonosEnCiclo = abonosPorCuota.get(k - 1) ?? [];
+    let abonoPrevio = 0;
+    let interesExactoCiclo = 0;
+
+    if (abonosEnCiclo.length > 0) {
+      let cursorMs = prevCorteMs;
+      let diasConsumidos = 0;
+
+      for (const ab of abonosEnCiclo) {
+        abonoPrevio += ab.monto;
+        if (ab.fecha && /^\d{4}-\d{2}-\d{2}$/.test(ab.fecha)) {
+          const abMs = parseISO(ab.fecha);
+          if (abMs > cursorMs && abMs < corteMs) {
+            const diasTramo = Math.max(
+              0,
+              Math.min(dias - diasConsumidos, Math.round((abMs - cursorMs) / DAY_MS)),
+            );
+            if (diasTramo > 0 && saldoPrevExacto > 0) {
+              interesExactoCiclo += saldoPrevExacto * i * (diasTramo / 30);
+            }
+            diasConsumidos += diasTramo;
+            cursorMs = abMs;
+          }
+        }
+        saldoPrevExacto = Math.max(0, saldoPrevExacto - ab.monto);
+        saldoRedondeadoRestante = Math.max(0, saldoRedondeadoRestante - ab.monto);
+      }
+
+      const diasRestantes = Math.max(0, dias - diasConsumidos);
+      if (diasRestantes > 0 && saldoPrevExacto > 0) {
+        interesExactoCiclo += saldoPrevExacto * i * (diasRestantes / 30);
+      }
+
       const cuotasRestantesDesdeAqui = cuotas - (k - 1);
       capitalExacto =
         cuotasRestantesDesdeAqui > 0
           ? saldoPrevExacto / cuotasRestantesDesdeAqui
           : 0;
+    } else if (saldoPrevExacto > 0) {
+      interesExactoCiclo = saldoPrevExacto * i * (dias / 30);
     }
 
-    const dias = k === 1 ? diasPrimera : 30;
-    const interes =
-      saldoPrevExacto > 0 ? Math.round(saldoPrevExacto * i * (dias / 30)) : 0;
+    const interes = Math.round(interesExactoCiclo);
 
     const saldoExacto =
       k === cuotas ? 0 : Math.max(0, saldoPrevExacto - capitalExacto);
@@ -186,6 +229,7 @@ export function buildBankSchedule(
 
     totalIntereses += interes;
     saldoPrevExacto = saldoExacto;
+    prevCorteMs = corteMs;
   }
 
   return { tasaMensualPct, plan, totalIntereses, totalComisionAvance: comision };
